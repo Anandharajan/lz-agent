@@ -13,8 +13,8 @@ jobs:
     name: Agent application quality gate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
       - run: ruff check .
@@ -27,8 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: app-quality
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: pip install -e . checkov
       - run: lz-agent plan examples/requirement.yaml --out build
@@ -38,7 +38,7 @@ jobs:
       - name: Checkov
         run: checkov -d build --framework terraform,json --quiet
       - name: tflint
-        run: tflint --recursive --chdir build
+        run: tflint --recursive --chdir build --call-module-type=none  # AFT module lives in the AFT repo
       - name: OPA guardrail policies
         run: |
           for f in build/*/scp/attachments.auto.tfvars.json; do
