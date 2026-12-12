@@ -1,0 +1,136 @@
+{
+  "accounts": [
+    {
+      "business_unit": "finance",
+      "compliance": [],
+      "email": "aws+finance-dev@example.com",
+      "environment": "dev",
+      "kind": "workload",
+      "name": "finance-dev",
+      "ou": "Finance-NonProd",
+      "status": "proposed",
+      "tags": {
+        "CostCenter": "finance",
+        "DataClassification": "internal",
+        "Environment": "dev",
+        "ManagedBy": "lz-agent",
+        "Owner": "finance-owner@example.com"
+      }
+    },
+    {
+      "business_unit": "finance",
+      "compliance": [],
+      "email": "aws+finance-prod@example.com",
+      "environment": "prod",
+      "kind": "workload",
+      "name": "finance-prod",
+      "ou": "Finance-Prod",
+      "status": "proposed",
+      "tags": {
+        "CostCenter": "finance",
+        "DataClassification": "confidential",
+        "Environment": "prod",
+        "ManagedBy": "lz-agent",
+        "Owner": "finance-owner@example.com"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "enforcement_tested": false,
+      "id": "FND-01",
+      "layer": "foundation",
+      "name": "DenyLeaveOrganization",
+      "purpose": "Accounts cannot leave the organization.",
+      "selected": false,
+      "statically_validated": false,
+      "status": "foundation dependency: expected to be attached already",
+      "targets": [
+        "Root"
+      ]
+    },
+    {
+      "enforcement_tested": false,
+      "id": "FND-02",
+      "layer": "foundation",
+      "name": "ProtectSecurityBaseline",
+      "purpose": "CloudTrail, Config, GuardDuty and Security Hub cannot be disabled; root user denied.",
+      "selected": false,
+      "statically_validated": false,
+      "status": "foundation dependency: expected to be attached already",
+      "targets": [
+        "Root"
+      ]
+    },
+    {
+      "enforcement_tested": false,
+      "id": "WL-01",
+      "layer": "workload",
+      "name": "RegionRestriction",
+      "purpose": "Regional services limited to the requested region (global services exempt).",
+      "selected": true,
+      "statically_validated": true,
+      "status": "proposed",
+      "targets": [
+        "Finance-NonProd",
+        "Finance-Prod"
+      ]
+    },
+    {
+      "enforcement_tested": false,
+      "id": "WL-02",
+      "layer": "workload",
+      "name": "WorkloadHardening",
+      "purpose": "IMDSv2 required; no internet gateways or VPC peering outside the network team.",
+      "selected": true,
+      "statically_validated": true,
+      "status": "proposed",
+      "targets": [
+        "Finance-NonProd",
+        "Finance-Prod"
+      ]
+    }
+  ],
+  "foundation_dependencies": [
+    {
+      "kind": "service",
+      "name": "AWS Control Tower landing zone",
+      "status": "assumed existing"
+    },
+    {
+      "kind": "Control Tower shared account",
+      "name": "log-archive",
+      "status": "assumed existing"
+    },
+    {
+      "kind": "Control Tower shared account",
+      "name": "audit",
+      "status": "assumed existing"
+    },
+    {
+      "kind": "account",
+      "name": "AFT management account + AFT pipeline",
+      "status": "assumed existing"
+    },
+    {
+      "kind": "organizational unit",
+      "name": "Workloads",
+      "status": "assumed existing (parent of proposed OUs)"
+    }
+  ],
+  "organizational_units": [
+    {
+      "name": "Finance-NonProd",
+      "parent": "Workloads",
+      "status": "proposed"
+    },
+    {
+      "name": "Finance-Prod",
+      "parent": "Workloads",
+      "status": "proposed"
+    }
+  ],
+  "requirement_digest": "96b6432a4b973444febe04aea969f49dabaf420c703cf02f0a896b2dca000fb5",
+  "schema_version": "1.0",
+  "status": "PROPOSED"
+}

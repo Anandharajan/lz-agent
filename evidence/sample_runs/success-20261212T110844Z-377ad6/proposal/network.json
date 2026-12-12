@@ -1,0 +1,31 @@
+{
+  "allocation_policy": "first-fit, environments in order dev, test, staging, prod",
+  "inventory": [
+    {
+      "cidr": "10.42.0.0/24",
+      "description": "DC-Chennai core services (fictional)",
+      "line": 2,
+      "relation": "occupied inside supernet (skipped)"
+    }
+  ],
+  "status": "PROPOSED",
+  "supernet": "10.42.0.0/16",
+  "vpcs": [
+    {
+      "account": "finance-dev",
+      "cidr": "10.42.1.0/24",
+      "environment": "dev",
+      "name": "finance-dev-vpc",
+      "prefix": 24,
+      "reason": "First free /24 in 10.42.0.0/16 (order: dev, test, staging, prod). Skipped: 10.42.0.0/24 [inventory line 2: DC-Chennai core services (fictional)]."
+    },
+    {
+      "account": "finance-prod",
+      "cidr": "10.42.2.0/24",
+      "environment": "prod",
+      "name": "finance-prod-vpc",
+      "prefix": 24,
+      "reason": "First free /24 in 10.42.0.0/16 (order: dev, test, staging, prod). Skipped: 10.42.0.0/24 [inventory line 2: DC-Chennai core services (fictional)]; 10.42.1.0/24 [proposed finance-dev-vpc]."
+    }
+  ]
+}

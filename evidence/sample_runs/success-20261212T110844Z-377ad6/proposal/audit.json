@@ -1,0 +1,71 @@
+{
+  "checks": [
+    {
+      "description": "Supernet is a valid IPv4 network",
+      "details": [],
+      "id": "AUD-01",
+      "passed": true
+    },
+    {
+      "description": "Every VPC CIDR is syntactically valid",
+      "details": [],
+      "id": "AUD-02",
+      "passed": true
+    },
+    {
+      "description": "Every VPC lies inside the supernet",
+      "details": [],
+      "id": "AUD-03",
+      "passed": true
+    },
+    {
+      "description": "Every VPC has the requested size",
+      "details": [],
+      "id": "AUD-04",
+      "passed": true
+    },
+    {
+      "description": "No two proposed VPCs overlap",
+      "details": [],
+      "id": "AUD-05",
+      "passed": true
+    },
+    {
+      "description": "No proposed VPC collides with the occupied-CIDR inventory",
+      "details": [],
+      "id": "AUD-06",
+      "passed": true
+    },
+    {
+      "description": "Account names and e-mails are unique",
+      "details": [],
+      "id": "AUD-07",
+      "passed": true
+    },
+    {
+      "description": "Each account is in a proposed business-unit OU under Workloads",
+      "details": [],
+      "id": "AUD-08",
+      "passed": true
+    },
+    {
+      "description": "Each account has exactly one VPC",
+      "details": [],
+      "id": "AUD-09",
+      "passed": true
+    },
+    {
+      "description": "Exactly one AFT request per account, matching its name",
+      "details": [],
+      "id": "AUD-10",
+      "passed": true
+    },
+    {
+      "description": "Selected policies respect AWS Organizations size and per-target quotas",
+      "details": [],
+      "id": "AUD-11",
+      "passed": true
+    }
+  ],
+  "passed": true
+}

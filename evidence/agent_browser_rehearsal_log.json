@@ -1,0 +1,19 @@
+[
+  {
+    "step": "run agent",
+    "banner": "NEEDS INPUT - agent session 20261212T114706Z-321c06",
+    "question": "The agent asks: Which IPv4 range (CIDR) should the new VPCs be allocated from? Example: 10.42.0.0/16\n Reply"
+  },
+  {
+    "step": "reply 10.42.0.0/16",
+    "banner": "READY FOR REVIEW - agent session 20261212T114706Z-321c06",
+    "trace_events": 20,
+    "has_review": true,
+    "cidrs": true
+  },
+  {
+    "step": "approve",
+    "banner": "APPROVED - agent session 20261212T114706Z-321c06",
+    "pr": true
+  }
+]

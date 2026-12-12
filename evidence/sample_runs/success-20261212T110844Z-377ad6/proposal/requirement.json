@@ -1,0 +1,47 @@
+{
+  "account_email_domain": "example.com",
+  "business_units": [
+    {
+      "compliance": [],
+      "environments": [
+        "dev",
+        "prod"
+      ],
+      "name": "finance",
+      "owner_email": "finance-owner@example.com"
+    }
+  ],
+  "change": {
+    "reason": "Create Finance dev and prod accounts in ap-south-1.",
+    "requested_by": "demo-operator"
+  },
+  "governed_regions": [
+    "ap-south-1"
+  ],
+  "home_region": "ap-south-1",
+  "identity_provider": "identity_center",
+  "network": {
+    "centralized_egress": false,
+    "hybrid_connectivity": "none",
+    "inspection": false,
+    "onprem_cidrs": [
+      "10.42.0.0/24"
+    ],
+    "prefix_by_environment": {
+      "dev": 24,
+      "prod": 24
+    },
+    "supernet": "10.42.0.0/16",
+    "topology": "hub_spoke"
+  },
+  "org_name": "demo",
+  "schema_version": "1.0",
+  "tags": {
+    "mandatory": [
+      "CostCenter",
+      "DataClassification",
+      "Environment",
+      "Owner"
+    ]
+  }
+}

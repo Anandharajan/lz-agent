@@ -1,0 +1,50 @@
+name: demo
+
+# Runs the acceptance tests and the three demo scenarios on every push, then publishes
+# REVIEW.md to the job summary and the run folders as a downloadable artifact.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Acceptance tests (stdlib only, no installs)
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Demo scenarios
+        run: |
+          python demo.py --example missing-supernet --out build
+          python demo.py --example finance --out build
+          python demo.py --example blocked --out build
+      - name: Agentic run (offline planner unless a model provider is configured as secrets)
+        env:
+          LZ_MODEL_PROVIDER: ${{ secrets.HF_TOKEN != '' && 'huggingface' || 'offline' }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python demo.py --agent "Create Finance dev and prod accounts in ap-south-1." --answer 10.42.0.0/16 --approve "CI dry run" --out build | tee agent_run.txt
+      - name: Publish results to the job summary
+        run: |
+          {
+            echo "## LZ-Agent demo results"
+            for f in build/runs/*/run.json; do
+              python -c "import json,sys; r=json.load(open(sys.argv[1])); print(f\"- **{r['status']}** \`{r['run_id']}\` {'; '.join(i['code'] for i in r['issues'])}\")" "$f"
+            done
+            echo
+            echo "### Agentic run"
+            echo '```'
+            cat agent_run.txt
+            echo '```'
+            echo
+            cat build/runs/*/proposal/REVIEW.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lz-agent-demo-runs
+          path: build/

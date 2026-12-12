@@ -1,0 +1,20 @@
+{
+  "advisory": true,
+  "comments": [
+    {
+      "comment": "Prod and non-prod VPCs come from the same supernet. Consider separate summarizable blocks per environment if route tables or firewalls filter by environment.",
+      "severity": "info"
+    },
+    {
+      "comment": "finance-dev-vpc, finance-prod-vpc are /24 or smaller (about 250 usable addresses before AWS reservations). Confirm this is enough, e.g. for EKS or many subnets.",
+      "severity": "info"
+    },
+    {
+      "comment": "Foundation controls FND-01 and FND-02 are assumed attached at Root. Verify in the organization before approving; this prototype cannot check them.",
+      "severity": "warning"
+    }
+  ],
+  "note": "No model configured; heuristic review used.",
+  "reviewer": "heuristic reviewer (no LLM)",
+  "verdict": "concerns"
+}

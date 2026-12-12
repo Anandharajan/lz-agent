@@ -1,0 +1,29 @@
+# Example validated requirement (what the Orchestrator produces from chat intake).
+schema_version: "1.0"
+org_name: acme
+home_region: ap-south-1
+governed_regions: [ap-south-1, ap-south-2]
+account_email_domain: acme.example.com
+identity_provider: identity_center
+business_units:
+  - name: payments
+    environments: [dev, prod]
+    compliance: [pci-dss]
+    owner_email: payments-lead@acme.example.com
+  - name: retail
+    environments: [dev, test, prod]
+  - name: analytics
+    environments: [dev, prod]
+network:
+  supernet: 10.64.0.0/12
+  topology: hub_spoke
+  inspection: true
+  centralized_egress: true
+  hybrid_connectivity: vpn
+  onprem_cidrs: [10.64.0.0/16, 192.168.0.0/16]   # DC-Chennai ranges discovered by AWS Transform
+tags:
+  mandatory: [CostCenter, Owner, Environment, DataClassification]
+change:
+  requested_by: anandharajan
+  reason: Initial landing zone for 3 business units
+  ticket: LZ-101

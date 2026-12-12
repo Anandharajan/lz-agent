@@ -1,0 +1,50 @@
+{
+  "created_at": "2026-12-12T11:08:44.977804Z",
+  "finished_at": "2026-12-12T11:08:44.979133Z",
+  "input_summary": {
+    "business_unit": "finance",
+    "environments": "dev, prod",
+    "inventory_rows": [
+      "10.42.0.0/24"
+    ],
+    "region": "ap-south-1",
+    "request_text": "Create Finance dev and prod accounts in ap-south-1.",
+    "supernet": "10.42.0.0/24",
+    "vpc_prefix": "24"
+  },
+  "intake_mode": "template-based (offline, documented vocabulary, no LLM)",
+  "issues": [
+    {
+      "code": "ALLOC-EXHAUSTED",
+      "field": "supernet",
+      "fix": "Provide a larger supernet, a smaller VPC size, or correct the inventory if a range is no longer in use.",
+      "message": "No free /24 remains in supernet 10.42.0.0/24 for finance-dev-vpc. Occupied: 10.42.0.0/24 [inventory line 2: DC-Chennai core services (fictional)]."
+    }
+  ],
+  "questions": {},
+  "run_id": "20261212T110844Z-07674d",
+  "stages": [
+    {
+      "finished_at": "2026-12-12T11:08:44.978847Z",
+      "name": "intake",
+      "started_at": "2026-12-12T11:08:44.977829Z",
+      "status": "passed",
+      "summary": "template-based (offline, documented vocabulary, no LLM)"
+    },
+    {
+      "finished_at": "2026-12-12T11:08:44.978934Z",
+      "name": "design",
+      "started_at": "2026-12-12T11:08:44.978861Z",
+      "status": "passed",
+      "summary": "2 workload accounts in OUs Finance-NonProd, Finance-Prod; 2 controls selected"
+    },
+    {
+      "finished_at": "2026-12-12T11:08:44.979015Z",
+      "name": "allocation",
+      "started_at": "2026-12-12T11:08:44.978939Z",
+      "status": "failed",
+      "summary": "ALLOC-EXHAUSTED"
+    }
+  ],
+  "status": "BLOCKED"
+}

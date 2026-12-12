@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lz-agent.local/schemas/requirement.schema.json",
+  "title": "LandingZoneRequirement",
+  "description": "Validated intent produced by the Orchestrator from a platform engineer's request. This is the single input contract for all downstream agents.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "org_name", "home_region", "governed_regions", "account_email_domain", "business_units", "network", "tags"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "org_name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,30}$"},
+    "home_region": {"type": "string", "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$"},
+    "governed_regions": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$"}
+    },
+    "account_email_domain": {"type": "string", "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}$"},
+    "identity_provider": {"enum": ["identity_center", "entra_id", "okta"], "default": "identity_center"},
+    "business_units": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "environments"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,20}$"},
+          "environments": {
+            "type": "array", "minItems": 1, "uniqueItems": true,
+            "items": {"enum": ["dev", "test", "staging", "prod"]}
+          },
+          "compliance": {
+            "type": "array", "uniqueItems": true,
+            "items": {"enum": ["pci-dss", "cis", "iso27001", "hipaa"]},
+            "default": []
+          },
+          "owner_email": {"type": "string", "format": "email"}
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supernet", "topology"],
+      "properties": {
+        "supernet": {"type": "string", "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"},
+        "topology": {"enum": ["hub_spoke", "isolated"]},
+        "inspection": {"type": "boolean", "default": true},
+        "centralized_egress": {"type": "boolean", "default": true},
+        "hybrid_connectivity": {"enum": ["none", "vpn", "direct_connect"], "default": "none"},
+        "onprem_cidrs": {
+          "type": "array", "uniqueItems": true, "default": [],
+          "items": {"type": "string", "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"}
+        },
+        "prefix_by_environment": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 16, "maximum": 28},
+          "default": {"prod": 20, "staging": 21, "test": 22, "dev": 22}
+        }
+      }
+    },
+    "tags": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mandatory"],
+      "properties": {
+        "mandatory": {"type": "array", "uniqueItems": true, "items": {"type": "string"}, "minItems": 1}
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requested_by": {"type": "string"},
+        "reason": {"type": "string"},
+        "ticket": {"type": "string"}
+      }
+    }
+  }
+}

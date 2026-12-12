@@ -1,0 +1,31 @@
+[
+  {
+    "step": "submit without supernet",
+    "banner": "NEEDS INPUT - run 20261212T110535Z-cc93b3",
+    "question": "Question (network.supernet): Which IPv4 range (CIDR) should AWS VPCs be allocated from? Example: 10.80.0.0/16",
+    "retained_fields": {
+      "business_unit": "finance",
+      "environments": "dev, prod",
+      "region": "ap-south-1",
+      "supernet": ""
+    },
+    "supernet_highlighted": true
+  },
+  {
+    "step": "supply 10.42.0.0/16",
+    "banner": "READY FOR REVIEW - run 20261212T110535Z-163c80",
+    "has_dev_cidr": true,
+    "has_prod_cidr": true,
+    "mentions_occupied": true
+  },
+  {
+    "step": "open REVIEW.md link",
+    "starts": "# REVIEW: proposed workload accounts for `finance`\n\n**Status"
+  },
+  {
+    "step": "blocked example (10.42.0.0/24)",
+    "banner": "BLOCKED - run 20261212T110536Z-7393e5",
+    "issue": "ALLOC-EXHAUSTED [supernet]: No free /24 remains in supernet 10.42.0.0/24 for finance-dev-vpc. Occupied: 10.42.0.0/24 [inventory line 2: DC-Chennai core services (fictional)].\nFix: Provide a larger supernet, a smaller VPC size, or correct the inventory if a range is no longer in use.",
+    "no_review_pre": true
+  }
+]

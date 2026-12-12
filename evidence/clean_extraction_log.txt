@@ -1,0 +1,25 @@
+Clean-extraction verification of lz-agent-submission.zip
+When (UTC): 2026-12-12 11:08:53
+Python: 3.13.18 on Linux 6.18.44-fc-v1607
+Interpreter flags: -I -S (isolated, no site-packages)
+
+Extracted to a fresh temporary directory (59 files)
+$ python -m unittest discover -s tests -p test_*.py -v
+  exit=0 (as expected)
+  Ran 19 tests in 1.521s
+  OK
+$ python demo.py --example finance --out build
+  exit=0 (as expected)
+  status=READY_FOR_REVIEW (expected READY_FOR_REVIEW)
+$ python demo.py --example missing-supernet --out build
+  exit=0 (as expected)
+  status=NEEDS_INPUT (expected NEEDS_INPUT)
+$ python demo.py --example blocked --out build
+  exit=0 (as expected)
+  status=BLOCKED (expected BLOCKED)
+$ python demo.py --serve --host 127.0.0.1 --port 36351   (HTTP checks)
+  PASS  clarification (no supernet) -> NEEDS INPUT
+  PASS  success (10.42.0.0/16) -> READY + 10.42.1.0/24 + 10.42.2.0/24
+  PASS  blocked (10.42.0.0/24) -> BLOCKED ALLOC-EXHAUSTED
+
+RESULT: ALL CHECKS PASSED

@@ -1,0 +1,9 @@
+{
+  "name": "LZ-Agent demo",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "forwardPorts": [8765],
+  "portsAttributes": {
+    "8765": { "label": "LZ-Agent demo", "onAutoForward": "openBrowser" }
+  },
+  "postAttachCommand": "python -m unittest discover -s tests -p 'test_*.py' && python demo.py --serve --host 127.0.0.1 --port 8765"
+}

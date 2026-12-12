@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Generated output (run folders, agent sessions, packages)
+build/
+dist/
+
+# Secrets and real-organization data: never commit
+.env
+*.pem
+*.key
+credentials.json
+examples/real_inventory.csv
+onprem.csv
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,7 @@
+{
+  "approved_by": "Anand",
+  "approved_at": "2026-12-12T11:48:55.884613Z",
+  "repo": null,
+  "mode": "dry-run",
+  "note": "LZ_GITHUB_REPO/GITHUB_TOKEN not set; planned PR written to agent/pr_request.json"
+}

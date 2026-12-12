@@ -1,0 +1,63 @@
+test_missing_supernet_asks_specific_question_and_publishes_nothing (test_acceptance.AT01Clarification.test_missing_supernet_asks_specific_question_and_publishes_nothing) ... ok
+test_supplying_supernet_resumes_with_prior_answers_intact (test_acceptance.AT01Clarification.test_supplying_supernet_resumes_with_prior_answers_intact) ... ok
+test_exactly_two_unique_workload_requests (test_acceptance.AT02SuccessfulProposal.test_exactly_two_unique_workload_requests) ... ok
+test_expected_cidrs_in_documented_order (test_acceptance.AT02SuccessfulProposal.test_expected_cidrs_in_documented_order) ... ok
+test_review_reports_occupied_range_controls_and_prerequisites (test_acceptance.AT02SuccessfulProposal.test_review_reports_occupied_range_controls_and_prerequisites) ... ok
+test_auditor_independently_rejects_overlapping_design (test_acceptance.AT03FailureHandling.test_auditor_independently_rejects_overlapping_design) ... ok
+test_duplicate_account_identity (test_acceptance.AT03FailureHandling.test_duplicate_account_identity) ... ok
+test_fully_consumed_supernet_is_blocked (test_acceptance.AT03FailureHandling.test_fully_consumed_supernet_is_blocked) ... ok
+test_malformed_inventory_names_the_line (test_acceptance.AT03FailureHandling.test_malformed_inventory_names_the_line) ... ok
+test_malformed_supernet (test_acceptance.AT03FailureHandling.test_malformed_supernet) ... ok
+test_unsupported_and_ambiguous_requests_rejected (test_acceptance.AT03FailureHandling.test_unsupported_and_ambiguous_requests_rejected) ... ok
+test_artifact_access_is_confined (test_acceptance.AT04Reproducibility.test_artifact_access_is_confined) ... ok
+test_failed_attempt_cannot_show_earlier_success (test_acceptance.AT04Reproducibility.test_failed_attempt_cannot_show_earlier_success) ... ok
+test_same_input_gives_identical_proposal_bytes (test_acceptance.AT04Reproducibility.test_same_input_gives_identical_proposal_bytes) ... ok
+test_form_clarify_success_and_blocked (test_acceptance.AT05BrowserHttp.test_form_clarify_success_and_blocked) ... [demo] "GET / HTTP/1.1" 200 -
+[demo] "POST /plan HTTP/1.1" 200 -
+[demo] "POST /plan HTTP/1.1" 200 -
+[demo] "GET /runs/20261212T114853Z-7cfd0d/proposal/REVIEW.md HTTP/1.1" 200 -
+[demo] "POST /plan HTTP/1.1" 200 -
+ok
+test_input_is_escaped_and_paths_confined (test_acceptance.AT05BrowserHttp.test_input_is_escaped_and_paths_confined) ... [demo] "POST /plan HTTP/1.1" 200 -
+[demo] "GET /runs/../../etc/passwd HTTP/1.1" 404 -
+[demo] "GET /runs/20990101T000000Z-abcdef/run.json HTTP/1.1" 404 -
+ok
+test_builtin_validator_agrees_with_contract (test_acceptance.AT06StdlibOnlyAndCli.test_builtin_validator_agrees_with_contract) ... ok
+test_demo_cli_examples (test_acceptance.AT06StdlibOnlyAndCli.test_demo_cli_examples) ... ok
+test_workflow_runs_without_third_party_packages (test_acceptance.AT06StdlibOnlyAndCli.test_workflow_runs_without_third_party_packages) ... ok
+test_browser_agent_flow (test_agentic.AgentWebFlow.test_browser_agent_flow) ... [demo] "GET /agent HTTP/1.1" 200 -
+[demo] "POST /agent/start HTTP/1.1" 303 -
+[demo] "GET /agent/s/20261212T114855Z-d38576 HTTP/1.1" 200 -
+[demo] "POST /agent/s/20261212T114855Z-d38576/reply HTTP/1.1" 303 -
+[demo] "GET /agent/s/20261212T114855Z-d38576 HTTP/1.1" 200 -
+[demo] "POST /agent/s/20261212T114855Z-d38576/approve HTTP/1.1" 303 -
+[demo] "GET /agent/s/20261212T114855Z-d38576 HTTP/1.1" 200 -
+[demo] "GET /agent/s/20261212T114855Z-d38576/files/proposal/REVIEW.md HTTP/1.1" 200 -
+[demo] "GET /agent/s/20261212T114855Z-d38576/files/../../../etc/passwd HTTP/1.1" 404 -
+ok
+test_anthropic_wire_format (test_agentic.ClientFormats.test_anthropic_wire_format) ... ok
+test_history_conversion (test_agentic.ClientFormats.test_history_conversion) ... ok
+test_open_model_quirks (test_agentic.ClientFormats.test_open_model_quirks) ... ok
+test_provider_presets (test_agentic.ClientFormats.test_provider_presets) ... ok
+test_finish_before_audit_is_refused (test_agentic.Guardrails.test_finish_before_audit_is_refused) ... ok
+test_model_cannot_supply_cidrs (test_agentic.Guardrails.test_model_cannot_supply_cidrs) ... ok
+test_model_failure_escalates_cleanly (test_agentic.Guardrails.test_model_failure_escalates_cleanly) ... ok
+test_model_stopping_without_finish_escalates (test_agentic.Guardrails.test_model_stopping_without_finish_escalates) ... ok
+test_prompt_injection_in_inventory_cannot_publish (test_agentic.Guardrails.test_prompt_injection_in_inventory_cannot_publish) ... ok
+test_step_budget (test_agentic.Guardrails.test_step_budget) ... ok
+test_unknown_tool_and_bad_arguments_escalate_after_three_errors (test_agentic.Guardrails.test_unknown_tool_and_bad_arguments_escalate_after_three_errors) ... ok
+test_agent_recovers_from_exhausted_supernet (test_agentic.OfflinePlannerEndToEnd.test_agent_recovers_from_exhausted_supernet) ... ok
+test_approval_requires_ready (test_agentic.OfflinePlannerEndToEnd.test_approval_requires_ready) ... ok
+test_clarify_build_review_publish_approve (test_agentic.OfflinePlannerEndToEnd.test_clarify_build_review_publish_approve) ... ok
+test_unsupported_request_rejected (test_agentic.OfflinePlannerEndToEnd.test_unsupported_request_rejected) ... ok
+test_user_declines_then_blocked_without_bundle (test_agentic.OfflinePlannerEndToEnd.test_user_declines_then_blocked_without_bundle) ... ok
+test_full_run_through_openai_compatible_client (test_agentic.OpenWeightModelLoop.test_full_run_through_openai_compatible_client) ... ok
+test_github_pull_request_calls (test_agentic.ReviewerAndPublisher.test_github_pull_request_calls) ... ok
+test_llm_reviewer_and_fallback (test_agentic.ReviewerAndPublisher.test_llm_reviewer_and_fallback) ... ok
+test_exported_csv_feeds_the_workflow (test_discovery.DiscoveryTests.test_exported_csv_feeds_the_workflow) ... ok
+test_only_read_only_calls_and_expected_ranges (test_discovery.DiscoveryTests.test_only_read_only_calls_and_expected_ranges) ... ok
+
+----------------------------------------------------------------------
+Ran 41 tests in 2.177s
+
+OK
