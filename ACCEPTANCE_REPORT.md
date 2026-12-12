@@ -17,6 +17,7 @@
 | Agent run (CLI) | `python demo.py --agent "Create Finance dev and prod accounts in ap-south-1." --answer 10.42.0.0/16 --approve Anand` | `APPROVED` (dry-run PR) after clarify → 7 tools → audit → review | `evidence/sample_agent_session/` |
 | Agent mode in browser | `/agent` | NEEDS INPUT → READY FOR REVIEW (20 trace events) → APPROVED | `evidence/screenshots/05-08_*.png`, `evidence/agent_browser_rehearsal_log.json` |
 | Static quality | `ruff check .` / `mypy src` (strict) | Clean / no issues in 24 source files | rerun with `requirements-dev.txt` |
+| GitHub Actions | `ci` (quality gate + Checkov/tflint/OPA re-verification) and `demo` workflows | Both green on GitHub-hosted Linux runners | Actions tab of the repository |
 
 ## Criteria from the brief
 
@@ -73,6 +74,6 @@ The live path is covered by wire-format tests only. Before presenting, run one s
   control-enforcement testing, compliance assessment, pilot and operational handover.
 - **First live integration for a sandbox deployment:** commit the generated account requests (after the substitutions
   in `AFT_MODULE_CONTRACT.md`) to an AFT account-request repository in a sandbox organization.
-- The OPA policy in `policies/opa/` was not executed locally; it runs only in the GitHub workflow.
+- The OPA policy in `policies/opa/` runs in the GitHub `ci` workflow (with Checkov and tflint on the generated change set); it passed on run #3.
 - If the evaluator's rubric requires AWS accounts actually provisioned through AFT, this deliverable does not meet it.
   That needs a sandbox organization and a separate commitment.
