@@ -18,7 +18,7 @@ deny contains msg if {
 
 # AWS Organizations quota: at most 5 SCPs per target, FullAWSAccess included.
 deny contains msg if {
-	some target in {t | some p, ts in input.scp_attachments; some t in ts}
+	some target in {t | some _, ts in input.scp_attachments; some t in ts}
 	n := count({p | some p, ts in input.scp_attachments; target in ts})
 	n + 1 > 5
 	msg := sprintf("target %s would exceed the 5-SCP quota (%d)", [target, n + 1])

@@ -38,7 +38,7 @@ jobs:
       - name: Checkov
         run: checkov -d build --framework terraform,json --quiet
       - name: tflint
-        run: tflint --recursive --chdir build --call-module-type=none  # AFT module lives in the AFT repo
+        run: tflint --recursive --chdir build --call-module-type=none --config "$GITHUB_WORKSPACE/.tflint.hcl"  # AFT module lives in the AFT repo
       - name: OPA guardrail policies
         run: |
           for f in build/*/scp/attachments.auto.tfvars.json; do
