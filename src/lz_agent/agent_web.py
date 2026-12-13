@@ -38,6 +38,9 @@ def start_form(inventory_csv: str, model_label: str) -> str:
         f"<textarea id='request_text' name='request_text'>{e(FINANCE_REQUEST)}</textarea>"
         "<label for='inventory_csv'>Occupied-CIDR inventory (CSV: cidr,description)</label>"
         f"<textarea id='inventory_csv' name='inventory_csv'>{e(inventory_csv)}</textarea>"
+        "<label for='artifact_text'>Network export (optional)</label>"
+        "<textarea id='artifact_text' name='artifact_text' placeholder='Paste an AWS Transform / LZA network-config, "
+        "CloudFormation or Terraform network export; its address ranges are treated as occupied.'></textarea>"
         "<button type='submit'>Run agent</button></form>"
     )
 

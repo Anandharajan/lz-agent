@@ -1,0 +1,18 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AssumeVerifierAndProbeRolesInWorkloadAccounts",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": ["arn:aws:iam::*:role/lz-agent-verifier", "arn:aws:iam::*:role/lz-agent-enforcement-probe"]
+    },
+    {
+      "Sid": "ReadOnlyOrganizationStatus",
+      "Effect": "Allow",
+      "Action": ["organizations:ListAccounts", "organizations:ListParents", "organizations:DescribeOrganizationalUnit",
+                 "organizations:ListTagsForResource"],
+      "Resource": "*"
+    }
+  ]
+}

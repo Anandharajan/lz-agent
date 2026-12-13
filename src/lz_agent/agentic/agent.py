@@ -17,16 +17,18 @@ from pathlib import Path
 from typing import Any
 
 from ..agents.intake import extract_facts
+from ..profile import DEMO_PROFILE, OrgProfile, OrgSnapshot
 from .models import ModelClient, ModelError, ModelTurn, ToolCall
 from .session import ESCALATED, NEEDS_INPUT, RUNNING, TERMINAL, Session
-from .tools import ASK_USER, TOOL_SPECS, execute
+from .tools import ASK_USER, TOOL_SPECS, ToolContext, execute
 
 SYSTEM_PROMPT = """You are the orchestrator agent of LZ-Agent, which prepares PROPOSED AWS landing-zone changes:
 new workload accounts for one business unit, their VPC address allocations and governance controls. Nothing is
 deployed; a human approves the result.
 
-Work only through the tools. Typical order: submit_requirement -> load_inventory -> design_accounts ->
-allocate_network -> render_and_audit -> request_security_review -> finish.
+Work only through the tools. Typical order: [import_network_artifact for each attached artifact] ->
+[discover_existing_org] -> submit_requirement -> load_inventory -> design_accounts -> allocate_network ->
+render_and_audit -> request_security_review -> finish.
 Rules:
 1. Put into submit_requirement only facts the user stated. Never invent a supernet, region or environment. If
    something required is missing or invalid, call ask_user with one specific question, then resubmit.
@@ -70,7 +72,7 @@ class OfflinePlanner:
             prior = st.get("requirement_args", {})
             args: dict[str, Any] = {k: v for k, v in prior.items() if v}
             if facts["business_units"] and "business_unit" not in args:
-                args["business_unit"] = facts["business_units"][0]
+                args["business_unit"] = ", ".join(facts["business_units"])  # intake decides if several are allowed
             if facts["environments"] and "environments" not in args:
                 args["environments"] = facts["environments"]
             if facts["regions"] and "region" not in args:
@@ -81,24 +83,51 @@ class OfflinePlanner:
             st["requirement_args"] = args
             return self._call(note, "submit_requirement", args)
 
+        pending_artifacts = [n for n in sorted(self.session.artifacts) if n not in st.get("imported_artifacts", [])]
+        if pending_artifacts and not st.get("artifact_failed", {}).get(pending_artifacts[0]):
+            st.setdefault("artifact_failed", {})[pending_artifacts[0]] = True  # one attempt per artifact
+            return self._call(f"Importing occupied ranges from the attached artifact {pending_artifacts[0]}.",
+                              "import_network_artifact", {"name": pending_artifacts[0]})
+        if "org" not in st:
+            return self._call("Reading the existing organization so OUs are reused and accounts are not duplicated.",
+                              "discover_existing_org", {})
         if latest is not None:
             latest["consumed"] = True
-            found = CIDR.findall(latest["text"])
-            if found:
-                return submit(f"The user supplied {found[0]}; resubmitting the requirement with it.", found[0])
+            facts = extract_facts(latest["text"])
+            prior = st.setdefault("requirement_args", {})
+            learned = []
+            if facts["cidrs"]:
+                prior["supernet"] = facts["cidrs"][0]
+                learned.append(facts["cidrs"][0])
+            if facts["regions"]:
+                prior["region"] = facts["regions"][0]
+                learned.append(facts["regions"][0])
+            if facts["environments"] and latest.get("field", "").endswith("environments"):
+                prior["environments"] = facts["environments"]
+                learned.append(", ".join(facts["environments"]))
+            if facts["business_units"] and latest.get("field") == "business_units":
+                prior["business_unit"] = facts["business_units"][0]
+                learned.append(facts["business_units"][0])
+            if learned:
+                return submit(f"The user supplied {', '.join(learned)}; resubmitting the requirement.",
+                              prior.get("supernet"))
             if latest.get("field") == "allocation":
                 return self._call("The user did not provide a new range, so the request cannot proceed.", "report_blocked",
                                   {"reason": st.get("last_allocation_error", {}).get("message", "No free address space."),
                                    "fix": "Provide a larger supernet or smaller VPC size and start a new request."})
-            return self._call("The answer did not contain a CIDR; asking again.", ASK_USER,
-                              {"question": "Please reply with an IPv4 CIDR, e.g. 10.42.0.0/16.", "field": "network.supernet"})
+            return self._call("The answer did not contain the requested value; asking again.", ASK_USER,
+                              {"question": latest.get("question") or "Please answer the previous question.",
+                               "field": latest.get("field", "")})
         if "requirement" not in st:
             if last is None:
                 return submit("Extracting business unit, environments and region from the request and validating them.")
             if last.get("missing"):
                 f = last["missing"][0]
                 q = {"network.supernet": "Which IPv4 range (CIDR) should the new VPCs be allocated from? "
-                                         "Example: 10.42.0.0/16"}.get(f, f"Please provide {f}.")
+                                         "Example: 10.42.0.0/16",
+                     "region": "Which AWS region should the accounts be designed for? Example: ap-south-1",
+                     "business_units.environments": "Which environments are needed? Example: dev and prod",
+                     "business_units": "Which business unit is this for? Example: finance"}.get(f, f"Please provide {f}.")
                 return self._call(f"The requirement is missing {', '.join(last['missing'])}; asking the user.", ASK_USER,
                                   {"question": q, "field": f})
             issues = last.get("issues", [])
@@ -108,6 +137,10 @@ class OfflinePlanner:
         if "inventory_summary" not in st:
             return self._call("Requirement valid. Checking which ranges are already occupied.", "load_inventory", {})
         if "design" not in st:
+            err = st.get("last_design_error")
+            if err:
+                return self._call("The design cannot proceed; reporting the reason.", "report_blocked",
+                                  {"reason": err["message"], "fix": err["fix"]})
             return self._call("Designing OUs, accounts and controls.", "design_accounts", {})
         if "network" not in st:
             err = st.get("last_allocation_error")
@@ -129,16 +162,23 @@ class OfflinePlanner:
 
 
 class AgentRunner:
-    def __init__(self, model: ModelClient | None, root: Path, max_turns: int = 20, max_tool_errors: int = 3,
-                 review_model: Any = None) -> None:
+    def __init__(self, model: ModelClient | None, root: Path, *, max_turns: int = 20, max_tool_errors: int = 3,
+                 review_model: Any = None, profile: OrgProfile = DEMO_PROFILE,
+                 org_reader: Any = None, max_total_tokens: int | None = None) -> None:
         self.model: Any = model if model is not None else OfflinePlanner()
         self.review_model = review_model if review_model is not None else model
         self.root = Path(root)
         self.max_turns, self.max_tool_errors = max_turns, max_tool_errors
+        self.profile, self.org_reader, self.max_total_tokens = profile, org_reader, max_total_tokens
 
     # ---- public API ------------------------------------------------------------------------
-    def start(self, request_text: str, inventory_csv: str = "") -> Session:
+    def start(self, request_text: str, inventory_csv: str = "", artifacts: dict[str, str] | None = None,
+              org_snapshot: OrgSnapshot | None = None) -> Session:
         session = Session(Session.new_id(), request_text.strip()[:4000], inventory_csv[:200_000], self.model.label)
+        session.profile = dict(self.profile.raw)
+        session.artifacts = {str(k)[:80]: str(v)[:500_000] for k, v in (artifacts or {}).items()}
+        if org_snapshot is not None:
+            session.state["org"] = org_snapshot.to_dict()
         session.messages.append({"role": "user", "content": [{"type": "text", "text": self._opening(session)}]})
         session.log("human", text=session.request_text)
         return self._loop(session)
@@ -152,7 +192,8 @@ class AgentRunner:
         results = [{"type": "tool_result", "tool_use_id": pending["tool_use_id"],
                     "content": json.dumps({"user_answer": answer})}, *pending.get("other_results", [])]
         session.messages.append({"role": "user", "content": results})
-        session.state.setdefault("answers", []).append({"field": pending.get("field", ""), "text": answer})
+        session.state.setdefault("answers", []).append({"field": pending.get("field", ""), "text": answer,
+                                                        "question": pending.get("question", "")})
         session.pending, session.status = None, RUNNING
         session.log("human", text=answer, answers=pending.get("question", ""))
         return self._loop(session)
@@ -161,8 +202,11 @@ class AgentRunner:
     @staticmethod
     def _opening(session: Session) -> str:
         rows = sum(1 for line in session.inventory_csv.splitlines() if line.strip() and not line.startswith("#")) - 1
+        extra = (f"\nAttached network artifacts: {', '.join(sorted(session.artifacts))}."
+                 if session.artifacts else "")
         return (f"User request: {session.request_text}\n"
-                f"An occupied-CIDR inventory with {max(rows, 0)} row(s) is attached; use load_inventory to inspect it.")
+                f"An occupied-CIDR inventory with {max(rows, 0)} row(s) is attached; use load_inventory to inspect it."
+                + extra)
 
     def _loop(self, session: Session) -> Session:
         if isinstance(self.model, OfflinePlanner):
@@ -182,6 +226,7 @@ class AgentRunner:
                 session.log("system", text=session.outcome["reason"])
                 break
             session.turns_used += 1
+            session.tokens_used += sum(v for k, v in turn.usage.items() if "token" in k and "total" not in k)
             session.log("model", text=turn.text[:2000], tool_calls=[{"name": c.name, "input": c.input} for c in turn.tool_calls],
                         usage=turn.usage)
             session.messages.append({"role": "assistant", "content": turn.content_blocks() or [{"type": "text", "text": "(no output)"}]})
@@ -201,7 +246,8 @@ class AgentRunner:
                 if call.name == ASK_USER:
                     ask = call
                     continue
-                output, is_error = execute(session, call.name, call.input, self.root, self.review_model)
+                output, is_error = execute(session, call.name, call.input, self.root,
+                                           ctx=ToolContext(self.review_model, self.org_reader))
                 consecutive_errors = consecutive_errors + 1 if is_error else 0
                 session.log("guardrail" if is_error else "tool", name=call.name, input=call.input, result=json.loads(output))
                 results.append({"type": "tool_result", "tool_use_id": call.id, "content": output,
@@ -214,6 +260,11 @@ class AgentRunner:
                 session.log("tool", name=ASK_USER, input=ask.input, result={"waiting_for_user": True})
                 break
             session.messages.append({"role": "user", "content": results})
+            if self.max_total_tokens and session.tokens_used > self.max_total_tokens:
+                session.status = ESCALATED
+                session.outcome = {"reason": f"Token budget of {self.max_total_tokens} exceeded ({session.tokens_used})."}
+                session.log("guardrail", text=session.outcome["reason"])
+                break
             if consecutive_errors >= self.max_tool_errors:
                 session.status = ESCALATED
                 session.outcome = {"reason": f"{consecutive_errors} consecutive tool errors; escalating to a human."}

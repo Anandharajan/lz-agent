@@ -1,0 +1,9 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Fictional translated network (CloudFormation)",
+  "Resources": {
+    "LegacyWebVpc": {"Type": "AWS::EC2::VPC", "Properties": {"CidrBlock": "10.42.6.0/24"}},
+    "LegacyWebSubnetA": {"Type": "AWS::EC2::Subnet", "Properties": {"VpcId": {"Ref": "LegacyWebVpc"}, "CidrBlock": "10.42.6.0/25"}},
+    "LegacyWebExtraCidr": {"Type": "AWS::EC2::VPCCidrBlock", "Properties": {"VpcId": {"Ref": "LegacyWebVpc"}, "CidrBlock": "10.42.7.0/24"}}
+  }
+}

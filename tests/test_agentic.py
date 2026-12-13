@@ -76,7 +76,8 @@ class OfflinePlannerEndToEnd(Tmp):
         self.assertIn("CIDR", s.pending["question"])
         s = runner.reply(s.session_id, "use 10.42.0.0/16 please")
         self.assertEqual(s.status, READY, s.outcome)
-        self.assertEqual(self.tools_called(s), ["submit_requirement", "ask_user", "submit_requirement", "load_inventory",
+        self.assertEqual(self.tools_called(s), ["discover_existing_org", "submit_requirement", "ask_user",
+                                                "submit_requirement", "load_inventory",
                                                 "design_accounts", "allocate_network", "render_and_audit",
                                                 "request_security_review", "finish"])
         net = json.loads((s.directory(self.root) / "proposal" / "network.json").read_text())

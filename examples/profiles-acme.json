@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "org_name": "acme",
+  "email_domain": "acme.example.com",
+  "ou_strategy": "bu-env",
+  "workloads_parent": "Workloads",
+  "account_name_pattern": "acme-{bu}-{env}",
+  "account_email_pattern": "aws-{bu}-{env}@{domain}",
+  "owner_email_pattern": "cloud-{bu}@{domain}",
+  "allow_multiple_business_units": true,
+  "default_region": "ap-south-1",
+  "vpc_prefix_by_environment": {"prod": 22, "dev": 24},
+  "mandatory_tags": ["CostCenter", "DataClassification", "Environment", "Owner"],
+  "compliance_by_business_unit": {"payments": ["pci-dss"]},
+  "prowler_frameworks": ["cis_4.0_aws"]
+}

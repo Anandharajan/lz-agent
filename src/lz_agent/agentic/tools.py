@@ -17,10 +17,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from ..agents.intake import ENV_ORDER, QUESTIONS, ClarificationNeeded
+from ..netimport import ArtifactError, extract_ranges, to_inventory_rows
+from ..profile import DEMO_PROFILE, OrgProfile, OrgSnapshot, make_profile
 from ..workflow import (
     Stop,
     _json,
@@ -33,6 +36,14 @@ from ..workflow import (
 )
 from . import reviewer
 from .session import BLOCKED, NEEDS_INPUT, READY, REJECTED, Session
+
+
+@dataclass
+class ToolContext:
+    """Dependencies the tools may use (all optional; injected for tests and deployments)."""
+
+    review_model: Any = None
+    org_reader: Callable[[], OrgSnapshot] | None = None   # read-only AWS Organizations discovery
 
 ASK_USER = "ask_user"
 
@@ -54,6 +65,15 @@ TOOL_SPECS: list[dict[str, Any]] = [
      "input_schema": {"type": "object", "properties": {
          "question": {"type": "string"}, "field": {"type": "string", "description": "field the answer resolves"}},
          "required": ["question"], "additionalProperties": False}},
+    {"name": "discover_existing_org",
+     "description": "Read the existing AWS Organization (OU names and ids, account names). Read-only. Call before "
+                    "design_accounts when available, so existing OUs are reused and existing accounts are not duplicated.",
+     "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}},
+    {"name": "import_network_artifact",
+     "description": "Import occupied address ranges from an attached network artifact (AWS Transform / LZA network-config, "
+                    "CloudFormation or Terraform export). Call for each attached artifact before submit_requirement.",
+     "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"],
+                      "additionalProperties": False}},
     {"name": "load_inventory",
      "description": "Summarize the occupied-CIDR inventory supplied with the request (ranges already in use).",
      "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}},
@@ -95,6 +115,10 @@ def _need(state: dict[str, Any], key: str, tool: str) -> Any:
     return state[key]
 
 
+def _profile(session: Session) -> OrgProfile:
+    return make_profile(session.profile) if session.profile else DEMO_PROFILE
+
+
 def submit_requirement(session: Session, args: dict[str, Any], root: Path) -> dict[str, Any]:
     st = session.state
     form = {
@@ -106,10 +130,10 @@ def submit_requirement(session: Session, args: dict[str, Any], root: Path) -> di
         "vpc_prefix": str(args.get("vpc_prefix", "")),
         "inventory_csv": session.inventory_csv,
     }
-    for key in (*DOWNSTREAM, "requirement"):
+    for key in (*DOWNSTREAM, "requirement", "last_design_error"):
         st.pop(key, None)
     try:
-        req, inventory, assumptions, _ = normalize(form)
+        req, inventory, assumptions, _ = normalize(form, _profile(session))
     except ClarificationNeeded as need:
         st["last_submit"] = {"missing": need.fields}
         return {"ok": False, "missing": [{"field": f, "suggested_question": QUESTIONS.get(f, f"Please provide {f}")}
@@ -122,6 +146,43 @@ def submit_requirement(session: Session, args: dict[str, Any], root: Path) -> di
     return {"ok": True, "normalized": {"business_unit": bu["name"], "environments": bu["environments"],
                                        "region": req["home_region"], "supernet": req["network"]["supernet"],
                                        "vpc_prefix": req["network"]["prefix_by_environment"]}}
+
+
+def discover_existing_org(session: Session, args: dict[str, Any], root: Path, ctx: ToolContext) -> dict[str, Any]:
+    st = session.state
+    if ctx.org_reader is None and not st.get("org"):
+        st["org"] = OrgSnapshot(source="not configured").to_dict()
+        return {"ok": True, "configured": False,
+                "note": "No organization discovery is configured; designs assume all proposed OUs are new."}
+    if ctx.org_reader is not None:
+        try:
+            st["org"] = ctx.org_reader().to_dict()
+        except Exception as exc:  # read-only call failed: report, do not crash the loop
+            raise ToolError(f"Organization discovery failed: {type(exc).__name__}: {str(exc)[:200]}") from exc
+    org = st["org"]
+    for key in ("design", "network", "rendered", "audit", "review"):
+        st.pop(key, None)
+    return {"ok": True, "configured": True, "source": org.get("source"), "ou_count": len(org.get("ous", {})),
+            "ous": sorted(org.get("ous", {}))[:50], "account_count": len(org.get("accounts", []))}
+
+
+def import_network_artifact(session: Session, args: dict[str, Any], root: Path) -> dict[str, Any]:
+    name = str(args.get("name", ""))
+    if name not in session.artifacts:
+        raise ToolError(f"No attached artifact named {name!r}. Attached: {sorted(session.artifacts)}")
+    try:
+        ranges = extract_ranges(session.artifacts[name], name)
+    except ArtifactError as exc:
+        raise ToolError(str(exc)) from exc
+    imported = session.state.setdefault("imported_artifacts", [])
+    if name not in imported:
+        base = session.inventory_csv if session.inventory_csv.strip() else "cidr,description\n"
+        session.inventory_csv = base.rstrip("\n") + "\n" + to_inventory_rows(ranges)
+        imported.append(name)
+    for key in (*DOWNSTREAM, "requirement"):
+        session.state.pop(key, None)
+    return {"ok": True, "artifact": name, "ranges_added": [r["cidr"] for r in ranges],
+            "next": "call submit_requirement (again) so the new occupied ranges are validated and used"}
 
 
 def load_inventory(session: Session, args: dict[str, Any], root: Path) -> dict[str, Any]:
@@ -141,11 +202,17 @@ def design_accounts(session: Session, args: dict[str, Any], root: Path) -> dict[
     st = session.state
     req = _need(st, "requirement", "submit_requirement")
     _need(st, "inventory_summary", "load_inventory")
-    design = design_stage(req)
+    org = OrgSnapshot.from_dict(st["org"]) if st.get("org") else None
+    try:
+        design = design_stage(req, _profile(session), org)
+    except Stop as stop:
+        st["last_design_error"] = stop.issues[0].to_dict()
+        return {"ok": False, "issues": [i.to_dict() for i in stop.issues]}
+    st.pop("last_design_error", None)
     st["design"] = design
     for key in ("network", "rendered", "audit", "review"):
         st.pop(key, None)
-    return {"ok": True, "organizational_units": [o["name"] for o in design["organizational_units"]],
+    return {"ok": True, "organizational_units": [f"{o['name']} ({o['status']})" for o in design["organizational_units"]],
             "accounts": [{"name": a["name"], "ou": a["ou"]} for a in design["accounts"]],
             "controls_selected": [c["name"] for c in design["controls"] if c["selected"]],
             "foundation_dependencies": [d["name"] for d in design["foundation_dependencies"]]}
@@ -229,6 +296,7 @@ def report_blocked(session: Session, args: dict[str, Any], root: Path) -> dict[s
 
 HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
     "submit_requirement": submit_requirement,
+    "import_network_artifact": import_network_artifact,
     "load_inventory": load_inventory,
     "design_accounts": design_accounts,
     "allocate_network": allocate_network,
@@ -239,9 +307,11 @@ HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {
 }
 
 
-def execute(session: Session, name: str, args: dict[str, Any], root: Path, review_model: Any = None) -> tuple[str, bool]:
+def execute(session: Session, name: str, args: dict[str, Any], root: Path, *, review_model: Any = None,
+            ctx: ToolContext | None = None) -> tuple[str, bool]:
     """Run one tool. Returns ``(json_result, is_error)``; never raises for model mistakes."""
-    if name not in HANDLERS:
+    ctx = ctx or ToolContext(review_model=review_model)
+    if name not in HANDLERS and name != "discover_existing_org":
         return json.dumps({"error": f"Unknown tool '{name}'. Available: {sorted(TOOL_NAMES)}"}), True
     if "_invalid_arguments" in args:
         return json.dumps({"error": "Arguments were not valid JSON. Resend the call with a JSON object."}), True
@@ -251,7 +321,9 @@ def execute(session: Session, name: str, args: dict[str, Any], root: Path, revie
         return json.dumps({"error": f"Unexpected arguments {unexpected} for '{name}'. Allowed: {sorted(allowed)}"}), True
     try:
         if name == "request_security_review":
-            result = request_security_review(session, args, root, review_model)
+            result = request_security_review(session, args, root, ctx.review_model)
+        elif name == "discover_existing_org":
+            result = discover_existing_org(session, args, root, ctx)
         else:
             result = HANDLERS[name](session, args, root)
         return json.dumps(result, default=str), False

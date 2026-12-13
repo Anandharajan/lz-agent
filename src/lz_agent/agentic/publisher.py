@@ -10,6 +10,12 @@ Environment:
     LZ_GITHUB_BASE      base branch (default: the repository's default branch)
     LZ_GITHUB_PATH      folder for account requests (default: terraform)
     LZ_COMMIT_AUTHOR_NAME / LZ_COMMIT_AUTHOR_EMAIL  commit author (default: the token's user)
+
+Recommended instead of a personal token: a GitHub App installed only on the account-request
+repository, with "Contents: write" and "Pull requests: write" (no merge rights via branch protection):
+    LZ_GITHUB_APP_ID, LZ_GITHUB_APP_INSTALLATION_ID, LZ_GITHUB_APP_PRIVATE_KEY (PEM text or file path)
+A short-lived installation token, scoped to that one repository and those two permissions, is
+minted per approval (needs the optional ``cryptography`` package for RS256 signing).
 """
 
 from __future__ import annotations
@@ -17,6 +23,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import time
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -36,6 +43,37 @@ def _http(method: str, url: str, body: dict[str, Any] | None, token: str) -> dic
     with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 (fixed https URL)
         payload = resp.read()
     return json.loads(payload) if payload else {}
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def app_jwt(app_id: str, private_key_pem: str, now: float | None = None) -> str:
+    """RS256 JWT for GitHub App authentication (valid 9 minutes, backdated 60 s for clock skew)."""
+    from cryptography.hazmat.primitives import hashes, serialization  # noqa: PLC0415 (optional)
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa  # noqa: PLC0415
+
+    issued = int(now if now is not None else time.time()) - 60
+    header = _b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    payload = _b64url(json.dumps({"iat": issued, "exp": issued + 600, "iss": str(app_id)}, separators=(",", ":")).encode())
+    key = serialization.load_pem_private_key(private_key_pem.encode("utf-8"), password=None)
+    if not isinstance(key, rsa.RSAPrivateKey):
+        raise ValueError("GitHub App private keys are RSA keys")
+    signature = key.sign(f"{header}.{payload}".encode("ascii"), padding.PKCS1v15(), hashes.SHA256())
+    return f"{header}.{payload}.{_b64url(signature)}"
+
+
+def app_installation_token(env: dict[str, str], repo: str, http: Http) -> str:
+    """Mint an installation token limited to ``repo`` with contents + pull_requests write."""
+    key = env["LZ_GITHUB_APP_PRIVATE_KEY"]
+    if not key.lstrip().startswith("-----BEGIN") and os.path.isfile(key):
+        key = open(key, encoding="utf-8").read()  # noqa: SIM115 - short read of a key file
+    jwt = app_jwt(env["LZ_GITHUB_APP_ID"], key)
+    resp = http("POST", f"{API}/app/installations/{env['LZ_GITHUB_APP_INSTALLATION_ID']}/access_tokens",
+                {"repositories": [repo.split("/", 1)[1]],
+                 "permissions": {"contents": "write", "pull_requests": "write"}}, jwt)
+    return str(resp["token"])
 
 
 def plan_pull_request(session: Session, root: Path, path_prefix: str) -> dict[str, Any]:
@@ -60,6 +98,9 @@ def approve_and_publish(session_id: str, root: Path, approver: str, env: dict[st
     approver = approver.strip()[:100] or "unnamed reviewer"
     plan = plan_pull_request(session, root, env.get("LZ_GITHUB_PATH", "terraform"))
     repo, token = env.get("LZ_GITHUB_REPO", ""), env.get("GITHUB_TOKEN", "")
+    if repo and not token and env.get("LZ_GITHUB_APP_ID") and env.get("LZ_GITHUB_APP_INSTALLATION_ID") \
+            and env.get("LZ_GITHUB_APP_PRIVATE_KEY"):
+        token = app_installation_token(env, repo, http)
     out = session.directory(root) / "agent"
     out.mkdir(parents=True, exist_ok=True)
     record: dict[str, Any] = {"approved_by": approver, "approved_at": now_iso(), "repo": repo or None}

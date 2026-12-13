@@ -43,7 +43,7 @@ No packages are needed for the offline demo and the tests.
 
 ```powershell
 cd <extracted-folder>\lz-agent
-python -m unittest discover -s tests -p "test_*.py" -v      # 41 tests
+python -m unittest discover -s tests -p "test_*.py" -v      # 75 tests
 python demo.py --serve --host 127.0.0.1 --port 8765          # Ctrl+C to stop
 ```
 
@@ -59,6 +59,7 @@ python demo.py --agent "Create Finance dev and prod accounts in ap-south-1." --a
 
 | Provider | Setup | Command |
 |---|---|---|
+| **Amazon Bedrock open-weight models** (recommended for organizations; data stays in AWS) | Create a Bedrock API key, then `$env:AWS_BEARER_TOKEN_BEDROCK="..."`; `$env:AWS_REGION="ap-south-1"` | `python demo.py --serve --provider bedrock-mantle --model <open-weight model id, e.g. openai.gpt-oss-120b>` |
 | **Ollama (local, private, free)** | Install from ollama.com, then `ollama pull qwen3:4b` (fits a 4 GB GPU; `qwen3:8b` or `gpt-oss:20b` for better tool use on bigger GPUs) | `python demo.py --serve --provider ollama --model qwen3:4b` |
 | **Hugging Face Inference Providers** (hosted open-weight frontier models) | Create a token at huggingface.co, then `$env:HF_TOKEN="hf_..."` | `python demo.py --serve --provider huggingface --model openai/gpt-oss-120b` |
 | OpenRouter | `$env:OPENROUTER_API_KEY="..."` | `--provider openrouter --model openai/gpt-oss-120b` |
@@ -120,7 +121,7 @@ format: header `cidr,description`, one IPv4 range per row, `#` comments allowed.
 
 | Suite | Command | Count |
 |---|---|---|
-| Acceptance + discovery + agentic (stdlib) | `python -m unittest discover -s tests -p "test_*.py" -v` | 41 |
+| Acceptance, agentic, generic, post-deploy, runtime, security, evals (stdlib) | `python -m unittest discover -s tests -p "test_*.py" -v` | 75 |
 | Earlier full-pipeline suite | `python -m pip install -r requirements-dev.txt` then `python -m pytest tests_pytest` | 46 |
 | Clean-extraction check of a ZIP | `python scripts/verify_package.py <zip>` | all commands + HTTP |
 
@@ -135,24 +136,49 @@ refusal of an early `finish`, the step budget and model outages.
 `HF_TOKEN` secret is set, the agent run uses a hosted open model. Results appear in the job summary and as an
 artifact.
 
-## 9. Repository map
+## 9. Generic deployment: from proposal to verified accounts
+
+| Capability | How to use it | Code |
+|---|---|---|
+| Organization profile (OU strategy, naming, e-mails, tags, VPC sizes, compliance per BU, multi-BU) | `--profile examples/profiles-acme.json` | `profile.py`, `schemas/profile.schema.json` |
+| Brownfield: reuse existing OUs (AFT `Name (ou-id)` form), refuse existing accounts | `--discover-org --aws-profile <readonly>` | `aws_readers.py`, agent tool `discover_existing_org` |
+| AWS Transform / LZA / CloudFormation / Terraform network exports as occupied ranges | `--artifact <file>` or the UI's *Network export* box | `netimport.py`, agent tool `import_network_artifact` |
+| Model selection on a 20-scenario golden set | `--eval [--provider … --model …]` → `build/evals/report.md` | `evals.py`, `evals/scenarios.json` |
+| Separate reviewer model (different family) | `LZ_REVIEWER_PROVIDER`, `LZ_REVIEWER_MODEL` | `models.make_reviewer_client` |
+| AFT customization creating the VPC, TGW attachment, flow logs, verifier and probe roles | copy `aft/account-customizations/workload-baseline` into your AFT repo | Terraform (validated in CI) |
+| PRs through a GitHub App (short-lived, repo-scoped tokens) | `LZ_GITHUB_APP_ID`, `…_INSTALLATION_ID`, `…_PRIVATE_KEY` | `agentic/publisher.py` |
+| Deployment status, verification, SCP enforcement probes, Prowler compliance scan, `EVIDENCE.md` | `--deployment-status <id>`, `--post-deploy <id>` | `postdeploy.py` |
+| Hosting on Bedrock AgentCore (container, `/ping` + `/invocations`), S3 session store | `deploy/agentcore/README.md` | `runtime_server.py`, `session.S3SessionStore` |
+| MCP server for AgentCore Gateway / other agents | `python -m lz_agent.mcp_server` | `mcp_server.py` |
+| Threat model, runbooks, SLOs, pilot and handover | `docs/THREAT_MODEL.md`, `docs/RUNBOOKS.md`, `docs/PILOT_AND_HANDOVER.md` | |
+| Nightly sandbox checks (off until configured) | `.github/workflows/sandbox-e2e.yml` | |
+
+## 10. Repository map
 
 | Path | Contents |
 |---|---|
-| `src/lz_agent/agentic/` | Orchestrator agent loop, guarded tools, model clients (open-weight, optional Claude/Bedrock), reviewer agent, GitHub publisher, sessions |
+| `src/lz_agent/agentic/` | Orchestrator agent loop, guarded tools, model clients (open-weight, optional Claude/Bedrock), reviewer agent, GitHub publisher, sessions (+ S3 store) |
+| `src/lz_agent/profile.py`, `netimport.py`, `aws_readers.py`, `postdeploy.py`, `evals.py` | Generic deployment: profiles and brownfield, artifact import, read-only AWS readers, post-deployment evidence, golden-set evaluation |
+| `src/lz_agent/service.py`, `runtime_server.py`, `mcp_server.py` | Service API, AgentCore runtime server, MCP server |
+| `aft/`, `deploy/` | AFT `workload-baseline` customization; AgentCore container and IAM policies |
 | `src/lz_agent/workflow.py` | Deterministic stages: intake, design, IPAM allocation, rendering, independent audit |
 | `src/lz_agent/web.py`, `agent_web.py` | Local browser UI (agent mode at `/agent`, manual mode at `/`) |
 | `src/lz_agent/orchestrator.py`, `agents/`, `cli.py` | Earlier full landing-zone pipeline (core accounts, TGW, inspection VPC) |
-| `tests/`, `tests_pytest/` | 41 stdlib tests (acceptance, discovery, agentic) and 46 pytest tests |
+| `tests/`, `tests_pytest/` | 75 stdlib tests and 46 pytest tests |
 | `docs/` | 16-week plan context, two-day brief, ADRs, shadow-test procedure, read-only IAM policy |
 | `evidence/` | Test logs, browser screenshots, sample runs and a sample agent session |
 | `scripts/` | Packaging, clean-extraction verification, read-only AWS discovery |
 
-## 10. Not included yet
+## 11. What still needs your AWS environment
 
-Creating AWS accounts (AFT apply), live AWS Transform discovery (`scripts/discover_inventory.py` covers read-only
-discovery with boto3), hosting on Bedrock AgentCore, control-enforcement tests in a sandbox, compliance assessment,
-a pilot and handover. All sample data is fictional; e-mails use `example.com`.
+All of the code paths above are implemented and tested against fakes. Running them for real needs things only the
+owner can provide:
+- a sandbox AWS organization with Control Tower and AFT;
+- a Bedrock API key or another model endpoint;
+- a GitHub App on the AFT account-request repository;
+- the read-only roles.
+
+Steps are in `docs/PILOT_AND_HANDOVER.md`. All sample data is fictional; e-mails use `example.com`.
 
 ## License
 

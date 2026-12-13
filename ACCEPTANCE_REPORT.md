@@ -8,7 +8,8 @@
 
 | Check | Command | Observed result | Evidence |
 |---|---|---|---|
-| Acceptance + discovery + agentic suites | `python -m unittest discover -s tests -p "test_*.py" -v` | **41 tests, OK** (19 acceptance + 2 discovery + 20 agentic) | `evidence/test_log.txt` |
+| All stdlib suites | `python -m unittest discover -s tests -p "test_*.py" -v` | **75 tests, OK** (19 acceptance, 2 discovery, 20 agentic, 10 generic, 7 post-deploy, 4 runtime, 8 security, 5 evals/models) | `evidence/test_log.txt` |
+| Golden set (offline baseline) | `python demo.py --eval` | **20/20 scenarios**, guardrail scenarios 100% | `evidence/golden_set_report.md` |
 | Baseline (pre-existing) suite | `python -m pytest tests_pytest` | **46 passed**, unchanged by this work | `evidence/pytest_baseline_log.txt` |
 | Successful Finance example | `python demo.py --example finance --out build` | `READY_FOR_REVIEW`, exit 0 | `evidence/sample_runs/success-*/` |
 | Blocked example | `python demo.py --example blocked --out build` | `BLOCKED` (`ALLOC-EXHAUSTED`), exit 0 | `evidence/sample_runs/blocked-*/` |
@@ -52,6 +53,24 @@
 **Not verified against a live model.** No model API key or Ollama server was available in the build environment.
 The live path is covered by wire-format tests only. Before presenting, run one session with
 `--provider ollama` or `--provider huggingface` and keep its `session.json` as evidence.
+
+## Generic deployment (v0.2): criteria and evidence
+
+| Workstream | Criterion | Test(s) | Observed |
+|---|---|---|---|
+| W1 | Organization profile drives naming, e-mails, OU strategy, VPC sizes, compliance; multi-BU when allowed | `test_generic.Profiles.*` | `acme-finance-prod`, prod /22 vs dev /24, PciControls for payments; `env` strategy yields shared Prod/NonProd OUs |
+| W1 | Brownfield: existing OUs reused in AFT `Name (ou-id)` form; existing accounts refused | `test_generic.Brownfield.*` | `"Finance-Prod (ou-ab12-cd34ef56)"` in the request; `ORG-ACCOUNT-EXISTS` |
+| W2 | Bedrock open-weight preset; reviewer from another family; token budget; golden set | `test_evals_models.*` | correct endpoint and bearer auth; budget leads to ESCALATED; offline baseline 20/20 |
+| W3 | AWS Transform-style exports (LZA, CloudFormation, Terraform) become occupied ranges; agent imports them first | `test_generic.ArtifactImport.*` | all three formats parsed; allocations avoid them |
+| W4 | GitHub App RS256 JWT; AFT customization validates | `test_postdeploy.Units.test_github_app_jwt_is_valid_rs256`; CI `aft-terraform` | signature verifies; `terraform validate` in CI |
+| W5 | Probes classify SCP denials precisely and never create resources | `test_postdeploy.*` | denied / allowed / not-enforced / error; fake EC2 asserts `DryRun=True` |
+| W6 | Prowler OCSF parsed; critical findings fail verification | `test_postdeploy.*` | counts per status/severity; VERIFICATION_FAILED on criticals |
+| W7 | AgentCore HTTP contract, MCP protocol, S3 session hand-off | `test_runtime.*` | `/ping` Healthy; JSON-RPC errors correct; session resumed on a different instance |
+| W8 | Model cannot approve, smuggle values, traverse files, or skip the audit via injected text | `test_security.*` | all refused |
+
+**Not run against real AWS:** no sandbox organization, model key or Ollama server was available in the build
+environment, and the AWS connector was not signed in. Every AWS interaction is exercised against fakes that use the
+real API shapes and error codes.
 
 ## Browser rehearsal: what was observed, and how
 

@@ -15,7 +15,7 @@ test_same_input_gives_identical_proposal_bytes (test_acceptance.AT04Reproducibil
 test_form_clarify_success_and_blocked (test_acceptance.AT05BrowserHttp.test_form_clarify_success_and_blocked) ... [demo] "GET / HTTP/1.1" 200 -
 [demo] "POST /plan HTTP/1.1" 200 -
 [demo] "POST /plan HTTP/1.1" 200 -
-[demo] "GET /runs/20261212T114853Z-7cfd0d/proposal/REVIEW.md HTTP/1.1" 200 -
+[demo] "GET /runs/20261213T020300Z-aaef4a/proposal/REVIEW.md HTTP/1.1" 200 -
 [demo] "POST /plan HTTP/1.1" 200 -
 ok
 test_input_is_escaped_and_paths_confined (test_acceptance.AT05BrowserHttp.test_input_is_escaped_and_paths_confined) ... [demo] "POST /plan HTTP/1.1" 200 -
@@ -27,13 +27,13 @@ test_demo_cli_examples (test_acceptance.AT06StdlibOnlyAndCli.test_demo_cli_examp
 test_workflow_runs_without_third_party_packages (test_acceptance.AT06StdlibOnlyAndCli.test_workflow_runs_without_third_party_packages) ... ok
 test_browser_agent_flow (test_agentic.AgentWebFlow.test_browser_agent_flow) ... [demo] "GET /agent HTTP/1.1" 200 -
 [demo] "POST /agent/start HTTP/1.1" 303 -
-[demo] "GET /agent/s/20261212T114855Z-d38576 HTTP/1.1" 200 -
-[demo] "POST /agent/s/20261212T114855Z-d38576/reply HTTP/1.1" 303 -
-[demo] "GET /agent/s/20261212T114855Z-d38576 HTTP/1.1" 200 -
-[demo] "POST /agent/s/20261212T114855Z-d38576/approve HTTP/1.1" 303 -
-[demo] "GET /agent/s/20261212T114855Z-d38576 HTTP/1.1" 200 -
-[demo] "GET /agent/s/20261212T114855Z-d38576/files/proposal/REVIEW.md HTTP/1.1" 200 -
-[demo] "GET /agent/s/20261212T114855Z-d38576/files/../../../etc/passwd HTTP/1.1" 404 -
+[demo] "GET /agent/s/20261213T020302Z-9a9564 HTTP/1.1" 200 -
+[demo] "POST /agent/s/20261213T020302Z-9a9564/reply HTTP/1.1" 303 -
+[demo] "GET /agent/s/20261213T020302Z-9a9564 HTTP/1.1" 200 -
+[demo] "POST /agent/s/20261213T020302Z-9a9564/approve HTTP/1.1" 303 -
+[demo] "GET /agent/s/20261213T020302Z-9a9564 HTTP/1.1" 200 -
+[demo] "GET /agent/s/20261213T020302Z-9a9564/files/proposal/REVIEW.md HTTP/1.1" 200 -
+[demo] "GET /agent/s/20261213T020302Z-9a9564/files/../../../etc/passwd HTTP/1.1" 404 -
 ok
 test_anthropic_wire_format (test_agentic.ClientFormats.test_anthropic_wire_format) ... ok
 test_history_conversion (test_agentic.ClientFormats.test_history_conversion) ... ok
@@ -56,8 +56,50 @@ test_github_pull_request_calls (test_agentic.ReviewerAndPublisher.test_github_pu
 test_llm_reviewer_and_fallback (test_agentic.ReviewerAndPublisher.test_llm_reviewer_and_fallback) ... ok
 test_exported_csv_feeds_the_workflow (test_discovery.DiscoveryTests.test_exported_csv_feeds_the_workflow) ... ok
 test_only_read_only_calls_and_expected_ranges (test_discovery.DiscoveryTests.test_only_read_only_calls_and_expected_ranges) ... ok
+test_offline_baseline_passes_every_scenario (test_evals_models.GoldenSet.test_offline_baseline_passes_every_scenario) ... ok
+test_scorer_catches_a_bad_model (test_evals_models.GoldenSet.test_scorer_catches_a_bad_model) ... ok
+test_token_budget (test_evals_models.GoldenSet.test_token_budget) ... ok
+test_bedrock_open_weight_preset (test_evals_models.Presets.test_bedrock_open_weight_preset) ... ok
+test_reviewer_from_a_different_family (test_evals_models.Presets.test_reviewer_from_a_different_family) ... ok
+test_agent_imports_artifacts_and_avoids_them (test_generic.ArtifactImport.test_agent_imports_artifacts_and_avoids_them) ... ok
+test_agent_uses_org_reader_and_profile (test_generic.ArtifactImport.test_agent_uses_org_reader_and_profile) ... ok
+test_formats (test_generic.ArtifactImport.test_formats) ... ok
+test_existing_account_blocks_proposal (test_generic.Brownfield.test_existing_account_blocks_proposal) ... ok
+test_existing_ou_is_reused_with_aft_id_format (test_generic.Brownfield.test_existing_ou_is_reused_with_aft_id_format) ... ok
+test_read_org_snapshot_read_only_calls (test_generic.Brownfield.test_read_org_snapshot_read_only_calls) ... ok
+test_acme_multi_bu_naming_sizes_and_compliance (test_generic.Profiles.test_acme_multi_bu_naming_sizes_and_compliance) ... ok
+test_demo_profile_still_rejects_two_bus (test_generic.Profiles.test_demo_profile_still_rejects_two_bus) ... ok
+test_env_ou_strategy (test_generic.Profiles.test_env_ou_strategy) ... ok
+test_profile_validation (test_generic.Profiles.test_profile_validation) ... ok
+test_missing_accounts_and_critical_findings (test_postdeploy.PostDeploy.test_missing_accounts_and_critical_findings) ... ok
+test_requires_approved_session (test_postdeploy.PostDeploy.test_requires_approved_session) ... ok
+test_unenforced_guardrail_fails_verification (test_postdeploy.PostDeploy.test_unenforced_guardrail_fails_verification) ... ok
+test_verified_end_to_end (test_postdeploy.PostDeploy.test_verified_end_to_end) ... ok
+test_classify (test_postdeploy.Units.test_classify) ... ok
+test_github_app_jwt_is_valid_rs256 (test_postdeploy.Units.test_github_app_jwt_is_valid_rs256) ... ok
+test_parse_prowler (test_postdeploy.Units.test_parse_prowler) ... ok
+test_session_moves_between_instances_via_s3 (test_runtime.DurableSessions.test_session_moves_between_instances_via_s3) ... ok
+test_full_session_over_mcp (test_runtime.Mcp.test_full_session_over_mcp) ... ok
+test_protocol_and_tools (test_runtime.Mcp.test_protocol_and_tools) ... ok
+test_contract (test_runtime.Runtime.test_contract) ... {"event": "http", "detail": "\"GET /ping HTTP/1.1\" 200 -"}
+{"event": "http", "detail": "\"POST /invocations HTTP/1.1\" 200 -"}
+{"event": "http", "detail": "\"POST /invocations HTTP/1.1\" 200 -"}
+{"event": "http", "detail": "\"POST /invocations HTTP/1.1\" 200 -"}
+{"event": "http", "detail": "\"POST /invocations HTTP/1.1\" 400 -"}
+{"event": "http", "detail": "\"POST /invocations HTTP/1.1\" 400 -"}
+{"event": "http", "detail": "\"GET /nope HTTP/1.1\" 404 -"}
+ok
+test_artifact_name_traversal_is_not_a_file_read (test_security.AgentCannotEscalate.test_artifact_name_traversal_is_not_a_file_read) ... ok
+test_instructions_inside_artifacts_are_data (test_security.AgentCannotEscalate.test_instructions_inside_artifacts_are_data) ... ok
+test_model_calling_nonexistent_privileged_tools (test_security.AgentCannotEscalate.test_model_calling_nonexistent_privileged_tools) ... ok
+test_no_tool_can_approve_publish_or_write_aws (test_security.AgentCannotEscalate.test_no_tool_can_approve_publish_or_write_aws) ... ok
+test_smuggling_values_through_fields_is_rejected (test_security.AgentCannotEscalate.test_smuggling_values_through_fields_is_rejected) ... ok
+test_tool_output_pretending_to_be_system_cannot_skip_audit (test_security.AgentCannotEscalate.test_tool_output_pretending_to_be_system_cannot_skip_audit) ... ok
+test_mcp_does_not_expose_approval (test_security.TransportLimits.test_mcp_does_not_expose_approval) ... ok
+test_runtime_rejects_oversized_payload (test_security.TransportLimits.test_runtime_rejects_oversized_payload) ... {"event": "http", "detail": "\"POST /invocations HTTP/1.1\" 413 -"}
+ok
 
 ----------------------------------------------------------------------
-Ran 41 tests in 2.177s
+Ran 75 tests in 3.415s
 
 OK

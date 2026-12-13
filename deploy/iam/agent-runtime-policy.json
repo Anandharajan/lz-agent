@@ -1,0 +1,33 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InvokeOpenWeightModelsOnBedrock",
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:CallWithBearerToken"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadOnlyOrganizationDiscovery",
+      "Effect": "Allow",
+      "Action": [
+        "organizations:DescribeOrganization", "organizations:ListRoots", "organizations:ListOrganizationalUnitsForParent",
+        "organizations:ListAccounts", "organizations:ListParents", "organizations:DescribeOrganizationalUnit",
+        "organizations:ListTagsForResource", "ec2:DescribeVpcs", "ec2:DescribeRegions"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DurableSessions",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::REPLACE-session-bucket", "arn:aws:s3:::REPLACE-session-bucket/lz-agent/sessions/*"]
+    },
+    {
+      "Sid": "LogsAndTraces",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents", "xray:PutTraceSegments", "xray:PutTelemetryRecords"],
+      "Resource": "*"
+    }
+  ]
+}

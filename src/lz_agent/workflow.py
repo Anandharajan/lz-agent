@@ -47,6 +47,7 @@ from .agents.intake import (
 )
 from .contracts import ContractViolation, digest, validate
 from .ipam import Allocator, IPAMExhausted
+from .profile import DEMO_PROFILE, OrgProfile, OrgSnapshot
 
 # ---------------------------------------------------------------- statuses and issues
 
@@ -143,7 +144,8 @@ def _clean(form: Mapping[str, str], key: str) -> str:
     return str(form.get(key, "") or "").strip()
 
 
-def normalize(form: Mapping[str, str]) -> tuple[dict[str, Any], list[dict[str, Any]], list[str], dict[str, str]]:
+def normalize(form: Mapping[str, str], profile: OrgProfile = DEMO_PROFILE
+              ) -> tuple[dict[str, Any], list[dict[str, Any]], list[str], dict[str, str]]:
     """Return ``(requirement, inventory, assumptions, resolved_form)``.
 
     Form fields take precedence over facts found in the request text. Raises
@@ -161,20 +163,27 @@ def normalize(form: Mapping[str, str]) -> tuple[dict[str, Any], list[dict[str, A
             "This prototype only proposes NEW workload accounts.",
             "Rephrase as a create request, e.g. 'Create Finance dev and prod accounts in ap-south-1'.")])
 
-    # business unit
-    bu = resolved["business_unit"].lower()
-    if not bu:
-        if len(facts["business_units"]) > 1:
+    # business unit(s)
+    bus = [b for b in re.split(r"[\s,;]+", resolved["business_unit"].lower()) if b]
+    if not bus:
+        if len(facts["business_units"]) > 1 and not profile.allow_multiple_business_units:
             raise Stop(REJECTED, [Issue(
                 "REQ-AMBIGUOUS", "business_unit",
                 f"The request names several business units ({', '.join(facts['business_units'])}).",
                 "Submit one business unit per request, or type the intended one in the Business unit field.")])
-        bu = facts["business_units"][0] if facts["business_units"] else ""
-    resolved["business_unit"] = bu
-    if bu and not re.fullmatch(r"[a-z][a-z0-9-]{1,20}", bu):
-        issues.append(Issue("INPUT-BUSINESS-UNIT", "business_unit",
-                            f"Business unit {bu!r} must be 2-21 characters: lowercase letters, digits, hyphens.",
-                            "Use a short name such as 'finance'."))
+        bus = list(facts["business_units"])
+    invalid = [name for name in bus if not re.fullmatch(r"[a-z][a-z0-9-]{1,20}", name)]
+    issues += [Issue("INPUT-BUSINESS-UNIT", "business_unit",
+                     f"Business unit {name!r} must be 2-21 characters: lowercase letters, digits, hyphens.",
+                     "Use a short name such as 'finance'.") for name in invalid]
+    if not invalid and len(bus) > 1 and not profile.allow_multiple_business_units:
+        raise Stop(REJECTED, [Issue("REQ-AMBIGUOUS", "business_unit", f"Several business units given: {', '.join(bus)}.",
+                                    "This organization profile allows one business unit per request.")])
+    if len(set(bus)) != len(bus):
+        issues.append(Issue("INPUT-DUPLICATE-ACCOUNT", "business_unit", f"Business unit listed twice: {', '.join(bus)}.",
+                            "List each business unit once."))
+    resolved["business_unit"] = ", ".join(bus)
+    bu = bus[0] if bus else ""
 
     # environments (duplicates preserved so duplicate account identities are reported, not hidden)
     envs = split_environments(resolved["environments"]) if resolved["environments"] else list(facts["environments"])
@@ -186,14 +195,16 @@ def normalize(form: Mapping[str, str]) -> tuple[dict[str, Any], list[dict[str, A
     dupes = sorted({e for e in envs if envs.count(e) > 1})
     if dupes and bu:
         issues.append(Issue("INPUT-DUPLICATE-ACCOUNT", "environments",
-                            "Duplicate account identity: " + ", ".join(f"{bu}-{e}" for e in dupes)
+                            "Duplicate account identity: " + ", ".join(
+                                profile.fmt("account_name_pattern", bu=b, env=e) for b in bus for e in dupes)
                             + f" would be requested more than once (environments given: {resolved['environments']!r}).",
                             "List each environment once; aliases such as 'development' and 'dev' are the same environment."))
     envs = [e for e in ENV_ORDER if e in envs]
     resolved["environments"] = ", ".join(envs) if not (unknown or dupes) else resolved["environments"]
 
     # region (design intent only; nothing is deployed)
-    region = resolved["region"].lower() or (facts["regions"][0] if len(facts["regions"]) == 1 else "")
+    region = resolved["region"].lower() or (facts["regions"][0] if len(facts["regions"]) == 1 else "") \
+        or (profile.default_region if not facts["regions"] else "")
     if not resolved["region"] and len(facts["regions"]) > 1:
         issues.append(Issue("REQ-AMBIGUOUS", "region", f"Several regions mentioned: {', '.join(facts['regions'])}.",
                             "Choose one home region in the Region field."))
@@ -214,6 +225,7 @@ def normalize(form: Mapping[str, str]) -> tuple[dict[str, Any], list[dict[str, A
                                 "Enter a network address such as 10.42.0.0/16 (no host bits set)."))
 
     # VPC size
+    per_env = dict(profile.vpc_prefix_by_environment)
     prefix_raw = resolved["vpc_prefix"].lstrip("/") or str(DEFAULT_PREFIX)
     resolved["vpc_prefix"] = prefix_raw
     prefix = int(prefix_raw) if prefix_raw.isdigit() else -1
@@ -231,6 +243,14 @@ def normalize(form: Mapping[str, str]) -> tuple[dict[str, Any], list[dict[str, A
     except Stop as stop:
         issues += stop.issues
 
+    prefixes = {e: (prefix if (resolved["vpc_prefix"] and resolved["vpc_prefix"] != str(DEFAULT_PREFIX)) or e not in per_env
+                    else int(per_env[e])) for e in envs}
+    if super_net is not None:
+        for e, pfx in prefixes.items():
+            if pfx < super_net.prefixlen:
+                issues.append(Issue("INPUT-CIDR-CONTAINMENT", "vpc_prefix",
+                                    f"A /{pfx} VPC for {e} cannot fit inside supernet {super_net}.",
+                                    "Use a longer VPC prefix or a larger supernet."))
     missing = [f for f, v in (("business_units", bu), ("business_units.environments", envs or unknown),
                               ("region", region), ("network.supernet", supernet)) if not v]
     if missing:
@@ -238,25 +258,30 @@ def normalize(form: Mapping[str, str]) -> tuple[dict[str, Any], list[dict[str, A
     if issues:
         raise Stop(BLOCKED, issues)
 
-    compliance = ["pci-dss"] if facts["pci"] else []
     assumptions = [
         "Region is design intent for the proposal; nothing is deployed by this prototype.",
-        f"Account root and SSO e-mails use the reserved example domain {EXAMPLE_DOMAIN} and must be substituted.",
         "Control Tower, its shared accounts and the Workloads OU are assumed to exist already (foundation dependencies).",
     ]
+    if profile.uses_example_values:
+        assumptions.insert(1, f"Account root and SSO e-mails use the reserved example domain {profile.email_domain} "
+                              "and must be substituted.")
+    business_units = []
+    for name in bus:
+        compliance = sorted(set(profile.compliance_by_business_unit.get(name, [])) | ({"pci-dss"} if facts["pci"] else set()))
+        business_units.append({"name": name, "environments": envs, "compliance": compliance,
+                               "owner_email": profile.fmt("owner_email_pattern", bu=name)})
     try:
         req = validate("requirement", {
             "schema_version": "1.0",
-            "org_name": "demo",
+            "org_name": profile.org_name,
             "home_region": region,
             "governed_regions": [region],
-            "account_email_domain": EXAMPLE_DOMAIN,
-            "business_units": [{"name": bu, "environments": envs, "compliance": compliance,
-                                "owner_email": f"{bu}-owner@{EXAMPLE_DOMAIN}"}],
+            "account_email_domain": profile.email_domain,
+            "business_units": business_units,
             "network": {"supernet": str(super_net), "topology": "hub_spoke", "inspection": False,
                         "centralized_egress": False, "onprem_cidrs": [r["cidr"] for r in inventory],
-                        "prefix_by_environment": {e: prefix for e in envs}},
-            "tags": {"mandatory": ["CostCenter", "DataClassification", "Environment", "Owner"]},
+                        "prefix_by_environment": prefixes},
+            "tags": {"mandatory": list(profile.mandatory_tags)},
             "change": {"requested_by": "demo-operator", "reason": text[:200] or "workload account request"},
         })
     except ContractViolation as exc:  # defensive: inputs above are pre-validated
@@ -290,47 +315,69 @@ CONTROL_CATALOG = [
 
 
 def _ou_for(bu: str, env: str) -> str:
-    return f"{bu.capitalize()}-{'Prod' if env == 'prod' else 'NonProd'}"
+    return DEMO_PROFILE.ou_for(bu, env)
 
 
-def design_stage(req: dict[str, Any]) -> dict[str, Any]:
-    bu = req["business_units"][0]
-    name, envs = bu["name"], bu["environments"]
+def design_stage(req: dict[str, Any], profile: OrgProfile = DEMO_PROFILE, org: OrgSnapshot | None = None) -> dict[str, Any]:
+    """Propose OUs, accounts and controls. Existing OUs are reused; existing accounts block the proposal."""
+    org = org or OrgSnapshot()
     ous: list[dict[str, str]] = []
-    for env in envs:
-        ou = _ou_for(name, env)
-        if ou not in [o["name"] for o in ous]:
-            ous.append({"name": ou, "parent": "Workloads", "status": "proposed"})
-    accounts = [{
-        "name": f"{name}-{env}",
-        "ou": _ou_for(name, env),
-        "email": f"aws+{name}-{env}@{EXAMPLE_DOMAIN}",
-        "kind": "workload",
-        "business_unit": name,
-        "environment": env,
-        "compliance": list(bu.get("compliance", [])),
-        "status": "proposed",
-        "tags": {"CostCenter": name, "DataClassification": "confidential" if env == "prod" else "internal",
-                 "Environment": env, "ManagedBy": "lz-agent", "Owner": bu["owner_email"]},
-    } for env in envs]
+    accounts: list[dict[str, Any]] = []
+    for bu in req["business_units"]:
+        name, envs = bu["name"], bu["environments"]
+        for env in envs:
+            ou = profile.ou_for(name, env)
+            if ou not in [o["name"] for o in ous]:
+                entry = {"name": ou, "parent": profile.workloads_parent,
+                         "status": "existing" if ou in org.ous else "proposed"}
+                if ou in org.ous:
+                    entry["id"] = org.ous[ou]
+                ous.append(entry)
+            tags = {"CostCenter": name, "DataClassification": profile.classification(env), "Environment": env,
+                    "ManagedBy": "lz-agent", "Owner": bu["owner_email"]}
+            for key in profile.mandatory_tags:
+                tags.setdefault(key, "unset")
+            accounts.append({
+                "name": profile.fmt("account_name_pattern", bu=name, env=env),
+                "ou": ou,
+                "email": profile.fmt("account_email_pattern", bu=name, env=env),
+                "kind": "workload",
+                "business_unit": name,
+                "environment": env,
+                "compliance": list(bu.get("compliance", [])),
+                "status": "proposed",
+                "tags": tags,
+            })
+    clashes = [a["name"] for a in accounts if a["name"].lower() in org.account_names()
+               or a["email"].lower() in org.account_emails()]
+    if clashes:
+        raise Stop(BLOCKED, [Issue("ORG-ACCOUNT-EXISTS", "business_unit",
+                                   f"These accounts already exist in the organization: {', '.join(clashes)}.",
+                                   "Choose different environments or business units, or adjust the naming pattern.")])
     targets = [o["name"] for o in ous]
+    any_pci = any("pci-dss" in bu.get("compliance", []) for bu in req["business_units"])
     controls = []
     for c in CONTROL_CATALOG:
         if c["layer"] == "foundation":
             controls.append({**c, "selected": False, "targets": ["Root"],
                              "status": "foundation dependency: expected to be attached already",
                              "statically_validated": False, "enforcement_tested": False})
-        elif c["name"] != "PciControls" or bu.get("compliance"):
+        elif c["name"] != "PciControls" or any_pci:
             controls.append({**c, "selected": True, "targets": targets, "status": "proposed",
                              "statically_validated": False, "enforcement_tested": False})
     return {
         "schema_version": "1.0",
         "status": "PROPOSED",
         "requirement_digest": digest(req),
+        "workloads_parent": profile.workloads_parent,
+        "account_customizations_name": profile.account_customizations_name,
+        "sso": {"first_name": profile.sso_first_name, "last_name": profile.sso_last_name},
+        "example_values": profile.uses_example_values,
         "organizational_units": ous,
         "accounts": accounts,
         "foundation_dependencies": FOUNDATION_DEPENDENCIES,
         "controls": controls,
+        "org_snapshot_source": org.source,
     }
 
 
@@ -426,11 +473,12 @@ def audit_proposal(req: Mapping[str, Any], design: Mapping[str, Any], network: M
     check("AUD-07", "Account names and e-mails are unique",
           [f"duplicate {kind}: {v}" for kind, vals in (("name", names), ("email", emails)) for v in sorted(set(vals)) if vals.count(v) > 1])
     ous = {o["name"] for o in design["organizational_units"]}
-    bu = req["business_units"][0]["name"]
-    check("AUD-08", "Each account is in a proposed business-unit OU under Workloads",
+    parent = design.get("workloads_parent", "Workloads")
+    bus = {b["name"] for b in req["business_units"]}
+    check("AUD-08", f"Each account is in a proposed or existing OU under {parent}, for a requested business unit",
           [f"{a['name']} -> {a['ou']}" for a in design["accounts"]
-           if a["ou"] not in ous or not a["ou"].lower().startswith(bu)]
-          + [f"OU {o['name']} parent {o['parent']}" for o in design["organizational_units"] if o["parent"] != "Workloads"])
+           if a["ou"] not in ous or a.get("business_unit") not in bus]
+          + [f"OU {o['name']} parent {o['parent']}" for o in design["organizational_units"] if o["parent"] != parent])
     vpc_owners = [v["account"] for v in network["vpcs"]]
     check("AUD-09", "Each account has exactly one VPC",
           [f"{n}: {vpc_owners.count(n)} VPCs" for n in names if vpc_owners.count(n) != 1])
@@ -490,11 +538,23 @@ def _json(obj: Any) -> str:
 def render_account_requests(req: dict[str, Any], design: dict[str, Any], network: dict[str, Any]) -> dict[str, str]:
     cidr_by_account = {v["account"]: v["cidr"] for v in network["vpcs"]}
     files = {}
+    ou_ids = {o["name"]: o.get("id") for o in design["organizational_units"]}
+    sso = design.get("sso", {"first_name": "Platform", "last_name": "Owner"})
+    example = design.get("example_values", True)
     for acct in design["accounts"]:
-        header = ("# PROPOSED account request - EXAMPLE VALUES, NOT DEPLOYABLE AS-IS.\n"
-                  "# Substitute e-mails, SSO user and OU id first: see ../AFT_MODULE_CONTRACT.md\n\n")
+        ou_id = ou_ids.get(acct["ou"])
+        if example:
+            header = ("# PROPOSED account request - EXAMPLE VALUES, NOT DEPLOYABLE AS-IS.\n"
+                      "# Substitute e-mails, SSO user and OU id first: see ../AFT_MODULE_CONTRACT.md\n\n")
+        else:
+            header = ("# PROPOSED account request generated by LZ-Agent. Review before merging.\n"
+                      + ("" if ou_id else "# The OU does not exist yet: create and register it, then use 'Name (ou-id)'.\n")
+                      + "\n")
         files[f"proposal/account-requests/{acct['name']}.tf"] = header + render_account_request(
-            acct, req, cidr_by_account.get(acct["name"]))
+            acct, req, cidr_by_account.get(acct["name"]),
+            managed_ou=f"{acct['ou']} ({ou_id})" if ou_id else None,
+            sso_first_name=sso["first_name"], sso_last_name=sso["last_name"],
+            customization=design.get("account_customizations_name"))
     return files
 
 
@@ -502,22 +562,27 @@ def render_review(req: dict[str, Any], design: dict[str, Any], network: dict[str
                   controls: list[dict[str, Any]], audit: dict[str, Any], assumptions: list[str],
                   intake_mode: str = INTAKE_MODE) -> str:
     bu = req["business_units"][0]
+    bu_names = ", ".join(f"`{b['name']}`" for b in req["business_units"])
+    new_ous = [o["name"] for o in design["organizational_units"] if o.get("status") != "existing"]
+    reused = [f"{o['name']} ({o['id']})" for o in design["organizational_units"] if o.get("status") == "existing"]
+    parent = design.get("workloads_parent", "Workloads")
     rows = [
-        f"# REVIEW: proposed workload accounts for `{bu['name']}`",
+        f"# REVIEW: proposed workload accounts for {bu_names}",
         "",
         "**Status: READY FOR REVIEW (PROPOSED - nothing has been deployed)**  ",
         f"**Requirement digest:** `{design['requirement_digest'][:16]}`  ",
         f"**Intake mode:** {intake_mode}",
         "",
         "## Change summary",
-        f"- New OUs (under existing `Workloads`): {', '.join(o['name'] for o in design['organizational_units'])}",
+        f"- New OUs (under existing `{parent}`): {', '.join(new_ous) or 'none'}",
+        *([f"- Existing OUs reused: {', '.join(reused)}"] if reused else []),
         f"- New workload accounts: {', '.join(a['name'] for a in design['accounts'])}",
         f"- New VPC allocations: {', '.join(v['cidr'] for v in network['vpcs'])}",
         f"- Policies selected: {', '.join(c['name'] for c in controls if c['selected'])}",
         "",
         "## Inputs",
         f"- Request: {req['change']['reason']}",
-        f"- Business unit: `{bu['name']}`; environments: {', '.join(bu['environments'])}; region (design intent): "
+        f"- Business unit(s): {bu_names}; environments: {', '.join(bu['environments'])}; region (design intent): "
         f"`{req['home_region']}`",
         f"- VPC supernet: `{network['supernet']}`; VPC size per environment: "
         + ", ".join(f"{e} /{p}" for e, p in req["network"]["prefix_by_environment"].items()),
@@ -605,10 +670,11 @@ def proposal_files(req: dict[str, Any], design: dict[str, Any], network: dict[st
 
 
 def build_proposal(req: dict[str, Any], inventory: list[dict[str, Any]], assumptions: list[str],
-                   stage: Callable[[str], Any]) -> tuple[dict[str, str], dict[str, Any]]:
+                   stage: Callable[[str], Any], *, profile: OrgProfile = DEMO_PROFILE,
+                   org: OrgSnapshot | None = None) -> tuple[dict[str, str], dict[str, Any]]:
     """Run design -> allocation -> rendering -> audit. Returns ``(files, audit)``; raises Stop."""
     with stage("design") as s:
-        design = design_stage(req)
+        design = design_stage(req, profile, org)
         s["summary"] = (f"{len(design['accounts'])} workload accounts in OUs "
                         f"{', '.join(o['name'] for o in design['organizational_units'])}; "
                         f"{sum(c['selected'] for c in design['controls'])} controls selected")
@@ -654,7 +720,8 @@ def _utc(now: Callable[[], datetime]) -> str:
     return now().astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-def run_attempt(form: Mapping[str, str], out_root: Path, now: Callable[[], datetime] | None = None) -> Attempt:
+def run_attempt(form: Mapping[str, str], out_root: Path, now: Callable[[], datetime] | None = None,
+                profile: OrgProfile = DEMO_PROFILE, org: OrgSnapshot | None = None) -> Attempt:
     """Execute one attempt into a fresh run directory and return its outcome."""
     clock = now or (lambda: datetime.now(UTC))
     run_id = clock().astimezone(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(3)
@@ -688,8 +755,8 @@ def run_attempt(form: Mapping[str, str], out_root: Path, now: Callable[[], datet
     try:
         with _Stage("intake") as s:
             s["summary"] = INTAKE_MODE
-            req, inventory, assumptions, attempt.resolved = normalize(form)
-        files, _ = build_proposal(req, inventory, assumptions, _Stage)
+            req, inventory, assumptions, attempt.resolved = normalize(form, profile)
+        files, _ = build_proposal(req, inventory, assumptions, _Stage, profile=profile, org=org)
         attempt.status = READY
     except ClarificationNeeded as need:
         attempt.status = NEEDS_INPUT

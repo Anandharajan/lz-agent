@@ -18,7 +18,7 @@ INCLUDE_TOP = {
     "README.md", "DEMO.md", "ACCEPTANCE_REPORT.md", "LICENSE", ".gitignore",
     "demo.py", "run_demo.ps1", "pyproject.toml",
     "requirements-dev.txt", "src", "tests", "tests_pytest", "examples", "evidence", "scripts",
-    "docs", "policies", ".github", ".devcontainer", ".tflint.hcl",
+    "docs", "policies", ".github", ".devcontainer", ".tflint.hcl", "aft", "deploy", "evals",
 }
 EXCLUDE_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv", "venv", "build", "dist",
                  ".git", ".idea", ".vscode"}

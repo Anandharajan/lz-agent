@@ -21,6 +21,21 @@ jobs:
       - run: mypy src
       - run: python -m unittest discover -s tests -p "test_*.py" -v
       - run: pytest --cov=lz_agent --cov-fail-under=85
+      - name: Golden-set gate (offline baseline must pass every scenario)
+        run: python demo.py --eval --out build
+
+  aft-terraform:
+    name: Validate the AFT workload-baseline customization
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive aft
+      - name: terraform validate
+        working-directory: aft/account-customizations/workload-baseline/terraform
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
 
   landing-zone-policy:
     name: Re-verify generated change set (never trust the agent's own audit)

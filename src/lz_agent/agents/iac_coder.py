@@ -31,16 +31,21 @@ def _hcl_map(values: dict[str, str], indent: int = 4) -> str:
     return "{\n" + "\n".join(lines) + "\n" + " " * (indent - 2) + "}"
 
 
-def render_account_request(acct: dict[str, Any], req: dict[str, Any], vpc_cidr: str | None) -> str:
-    """Render one AFT account request (aft-account-request repo, terraform/ folder)."""
+def render_account_request(acct: dict[str, Any], req: dict[str, Any], vpc_cidr: str | None, *,
+                           managed_ou: str | None = None, sso_first_name: str = "Platform",
+                           sso_last_name: str = "Owner", customization: str | None = None) -> str:
+    """Render one AFT account request (aft-account-request repo, terraform/ folder).
+
+    ``managed_ou`` overrides the OU value, e.g. the AFT nested-OU form ``Name (ou-xxxx-xxxxxxxx)``.
+    """
     change = req.get("change", {})
     ct = {
         "AccountEmail": acct["email"],
         "AccountName": acct["name"],
-        "ManagedOrganizationalUnit": acct["ou"],
+        "ManagedOrganizationalUnit": managed_ou or acct["ou"],
         "SSOUserEmail": acct["tags"].get("Owner", acct["email"]),
-        "SSOUserFirstName": "Platform",
-        "SSOUserLastName": "Owner",
+        "SSOUserFirstName": sso_first_name,
+        "SSOUserLastName": sso_last_name,
     }
     custom = {"business_unit": acct.get("business_unit") or "shared",
               "environment": acct.get("environment") or "shared"}
@@ -48,7 +53,7 @@ def render_account_request(acct: dict[str, Any], req: dict[str, Any], vpc_cidr: 
         custom["vpc_cidr"] = vpc_cidr
     cm = {"change_requested_by": change.get("requested_by", "lz-agent"),
           "change_reason": change.get("reason", "landing zone change")}
-    customization = "workload-baseline" if acct["kind"] == "workload" else f"{acct['kind']}-baseline"
+    customization = customization or ("workload-baseline" if acct["kind"] == "workload" else f"{acct['kind']}-baseline")
     return (
         f'module "{acct["name"].replace("-", "_")}" {{\n'
         f'  source = "./modules/aft-account-request"\n\n'

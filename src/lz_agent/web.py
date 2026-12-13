@@ -221,7 +221,9 @@ def make_handler(out_root: Path, inventory_csv: str, runner: AgentRunner | None 
                 return
             try:
                 if path == "/agent/start":
-                    session = active.start(form.get("request_text", ""), form.get("inventory_csv", ""))
+                    artifact = form.get("artifact_text", "").strip()
+                    session = active.start(form.get("request_text", ""), form.get("inventory_csv", ""),
+                                           artifacts={"network-export": artifact} if artifact else None)
                     self._redirect(f"/agent/s/{session.session_id}")
                     return
                 parts = path.split("/")  # ['', 'agent', 's', id, action]

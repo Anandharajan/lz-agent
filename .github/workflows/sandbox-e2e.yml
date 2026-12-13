@@ -1,0 +1,64 @@
+name: sandbox-e2e
+
+# Nightly end-to-end checks against a SANDBOX AWS organization (docs/END_TO_END_PLAN.md, section 1).
+# Disabled until the owner configures the repository variables/secrets below; it never merges PRs.
+#
+# Repository variables:  SANDBOX_ROLE_ARN (OIDC role in the sandbox tooling account), AWS_REGION,
+#                        LZ_MODEL_PROVIDER (e.g. bedrock-mantle), LZ_MODEL, LZ_SESSION_BUCKET,
+#                        CANARY_SESSION_ID (an approved + merged session whose accounts AFT created)
+# Repository secrets:    AWS_BEARER_TOKEN_BEDROCK (Bedrock API key) - or use LZ_MODEL_PROVIDER=bedrock with IAM
+on:
+  schedule:
+    - cron: "17 21 * * *"   # 02:47 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  live-model-golden-set:
+    name: Golden set on the configured open-weight model
+    if: vars.SANDBOX_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -e . boto3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SANDBOX_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Run golden set
+        env:
+          LZ_MODEL_PROVIDER: ${{ vars.LZ_MODEL_PROVIDER }}
+          LZ_MODEL: ${{ vars.LZ_MODEL }}
+          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: python demo.py --eval --out build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: golden-set-report, path: build/evals/ }
+
+  canary-post-deploy:
+    name: Verify, probe and scan the canary deployment
+    if: vars.SANDBOX_ROLE_ARN != '' && vars.CANARY_SESSION_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -e . boto3 prowler
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SANDBOX_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Post-deployment verification (read-only + non-mutating probes)
+        env:
+          LZ_SESSION_BUCKET: ${{ vars.LZ_SESSION_BUCKET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: python demo.py --post-deploy "${{ vars.CANARY_SESSION_ID }}" --out build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: deployment-evidence, path: build/agent_sessions/ }

@@ -13,7 +13,7 @@ one ``ModelTurn``:
 * The offline planner (``agent.OfflinePlanner``) needs no model; it is labelled in the UI.
 
 ``make_client`` picks one from environment variables (explicit choice; default offline):
-    LZ_MODEL_PROVIDER = ollama | huggingface | openrouter | openai-compatible | anthropic | bedrock | offline
+    LZ_MODEL_PROVIDER = bedrock-mantle | ollama | huggingface | openrouter | openai-compatible | anthropic | bedrock | offline
     LZ_MODEL          = model id (each provider has a default, see OPEN_PROVIDERS)
     LZ_BASE_URL       = endpoint override (required for openai-compatible, e.g. a vLLM server)
     LZ_API_KEY        = key for openai-compatible; HF_TOKEN / OPENROUTER_API_KEY for the presets
@@ -132,6 +132,10 @@ OPEN_PROVIDERS: dict[str, dict[str, str]] = {
     "huggingface": {"base_url": "https://router.huggingface.co/v1", "model": "openai/gpt-oss-120b", "key_env": "HF_TOKEN"},
     "openrouter": {"base_url": "https://openrouter.ai/api/v1", "model": "openai/gpt-oss-120b",
                    "key_env": "OPENROUTER_API_KEY"},
+    # Amazon Bedrock fully managed open-weight models (Kimi, GLM, DeepSeek, Qwen, gpt-oss ...) through the
+    # OpenAI-compatible Chat Completions endpoint, authenticated with a Bedrock API key. Data stays in AWS.
+    "bedrock-mantle": {"base_url": "https://bedrock-mantle.{region}.api.aws/v1", "model": "openai.gpt-oss-120b",
+                       "key_env": "AWS_BEARER_TOKEN_BEDROCK"},
 }
 
 
@@ -327,8 +331,8 @@ def make_client(env: dict[str, str] | None = None) -> ModelClient | None:
         key = env.get(preset["key_env"], "") if preset["key_env"] else ""
         if preset["key_env"] and not key:
             raise ValueError(f"{preset['key_env']} must be set for the {provider} provider")
-        return OpenAICompatibleClient(env.get("LZ_BASE_URL", preset["base_url"]), env.get("LZ_MODEL", preset["model"]),
-                                      key, provider)
+        base = env.get("LZ_BASE_URL", preset["base_url"]).format(region=env.get("AWS_REGION", "ap-south-1"))
+        return OpenAICompatibleClient(base, env.get("LZ_MODEL", preset["model"]), key, provider)
     if provider == "openai-compatible":
         if not env.get("LZ_BASE_URL") or not env.get("LZ_MODEL"):
             raise ValueError("LZ_BASE_URL and LZ_MODEL must be set for the openai-compatible provider")
@@ -343,3 +347,23 @@ def make_client(env: dict[str, str] | None = None) -> ModelClient | None:
     if provider == "offline":
         return None
     raise ValueError(f"unknown LZ_MODEL_PROVIDER {provider!r}")
+
+
+def make_reviewer_client(env: dict[str, str] | None = None) -> ModelClient | None:
+    """Reviewer agent model, configured separately so it can come from a different model family.
+
+    Reads LZ_REVIEWER_PROVIDER / LZ_REVIEWER_MODEL / LZ_REVIEWER_BASE_URL / LZ_REVIEWER_API_KEY.
+    Returns None when not configured (the caller then reuses the orchestrator model).
+    """
+    env = dict(os.environ if env is None else env)
+    if not env.get("LZ_REVIEWER_PROVIDER"):
+        return None
+    mapped = dict(env)
+    for key in ("MODEL_PROVIDER", "MODEL", "BASE_URL", "API_KEY"):
+        mapped.pop(f"LZ_{key}", None)
+    mapped["LZ_MODEL_PROVIDER"] = env["LZ_REVIEWER_PROVIDER"]
+    for src, dst in (("LZ_REVIEWER_MODEL", "LZ_MODEL"), ("LZ_REVIEWER_BASE_URL", "LZ_BASE_URL"),
+                     ("LZ_REVIEWER_API_KEY", "LZ_API_KEY")):
+        if env.get(src):
+            mapped[dst] = env[src]
+    return make_client(mapped)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lz-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agentic AI factory for governed AWS landing zones (Control Tower + AFT + AWS Transform)"
 authors = [{ name = "Anandharajan TRV", email = "trvanandharajan@gmail.com" }]
 requires-python = ">=3.11"
@@ -13,7 +13,7 @@ dependencies = ["jsonschema>=4.21", "PyYAML>=6.0"]
 
 [project.optional-dependencies]
 aws = ["boto3>=1.35"]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10", "types-PyYAML", "types-jsonschema"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10", "types-PyYAML", "types-jsonschema", "cryptography>=42"]
 
 [project.scripts]
 lz-agent = "lz_agent.cli:main"

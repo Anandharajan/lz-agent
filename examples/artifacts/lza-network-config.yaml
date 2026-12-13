@@ -1,0 +1,25 @@
+# Fictional LZA network-config excerpt, in the shape AWS Transform exports for LZA.
+defaultVpc:
+  delete: true
+  excludeAccounts: []
+transitGateways:
+  - name: Network-Main
+    account: Network
+    region: ap-south-1
+    asn: 65521
+vpcs:
+  - name: migrated-app-vpc
+    account: Network
+    region: ap-south-1
+    cidrs:
+      - 10.42.3.0/24
+      - 10.42.4.0/24
+    subnets:
+      - name: app-a
+        availabilityZone: a
+        ipv4CidrBlock: 10.42.3.0/26
+  - name: migrated-db-vpc
+    account: Network
+    region: ap-south-1
+    cidrs:
+      - 10.42.5.0/24
